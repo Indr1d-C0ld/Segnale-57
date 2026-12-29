@@ -18,6 +18,8 @@
 //                                      ? impostazioni, | mod (SEGNALE_CASA=cartella: con quelle che ci stanno dentro)
 //   foto --opzioni                     prova impostazioni, tasti, velocità e salvataggio automatico
 //   foto --mod                         prova le mod: comprese, proprie, rovinate, pacchi, il passaggio da un gioco all'altro
+//   foto --salvataggi                  prova file rovinati, partite di prima, salvataggio automatico, cadute
+//   foto --fondamenta                  prova file, archivi, caratteri e impostazioni: non serve niente di ricavato dai dischi
 //   foto --pagine                      prova musica, annali e obiettivi
 //   foto --musica CARTELLA [SECONDI]   scrive in WAV tutti i brani, nelle due versioni
 //   foto --icone FILE.bmp PAGINA       tutte le icone degli obiettivi, duecento per pagina
@@ -38,6 +40,7 @@
 
 #include "app/gioco.hpp"
 #include "app/ingresso.hpp"
+#include "nucleo/disco.hpp"
 #include "nucleo/pacco.hpp"
 
 using namespace grafica;
@@ -84,7 +87,11 @@ static void preme(Gioco& g, char k) {
   else if (k == '!') g.premi(Tasto::invio);
   else if (k == '?') g.premi(Tasto::impostazioni);
   else if (k == '|') g.premi(Tasto::mod);
+  if (g.aperte() > 1) { std::fprintf(stderr, "due schermate aperte insieme, dopo il tasto %c\n", k); std::exit(1); }
 }
+
+// Dal menu aperto a «Minigiochi liberi», la penultima voce. Si arriva dal fondo: contando dall'alto si sbaglia, le partite di prima ci sono solo a volte
+static void ai_minigiochi(Gioco& g) { preme(g, '^'); preme(g, '^'); preme(g, '!'); }
 
 // Una mossa da persona socievole e curiosa: ascolta, si fa invitare, segue i fascicoli e le inchieste. Il caso decide solo gli spareggi
 template <class D> static int serale(const nucleo::Campagna& c, D dado) {
@@ -355,6 +362,16 @@ struct Provvisoria {
 };
 #define PRETENDI(x) do { if (!(x)) { std::fprintf(stderr, "riga %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
+// Un carattere PSF versione 2 con le misure che si vogliono; domanda: se c'è il punto interrogativo, che fa da ripiego
+static std::string psf(unsigned passo, unsigned alto, unsigned largo, bool domanda) {
+  std::string s = "\x72\xb5\x4a\x86";
+  const auto q = [&](unsigned k) { for (int i = 0; i < 4; ++i) s += static_cast<char>(k >> 8 * i); };
+  for (const unsigned k : {0u, 32u, 1u, 256u, passo, alto, largo}) q(k);
+  s.append(256 * std::size_t{passo}, '\x55');
+  for (int i = 0; i < 256; ++i) { if (i >= 32 && i < 127 && (domanda || i != '?')) s += static_cast<char>(i); s += '\xff'; }
+  return s;
+}
+
 static int opzioni() {
   using I = Impostazioni;
   const Provvisoria d;
@@ -433,6 +450,143 @@ static int opzioni() {
   return 0;
 }
 
+// Niente di quello che chi gioca ha fatto si perde: file rovinati, pellicole nuove, sessioni una dopo l'altra, cadute
+static int salvataggi() {
+  using I = Impostazioni;
+  const Provvisoria d;
+  const std::string file = d.dove + "/partita.sav", dati = SEGNALE_DATI;
+  Tela t; Tavolozza p{};
+  const auto ce = [&](const std::string& che) { return std::filesystem::exists(file + che); };
+  const auto gioca = [](Gioco& g, std::size_t scelte) { while (g.campagna().stato().registro.size() < scelte) { g.scegli(g.campagna().scelte().front()); g.battuta(); } };
+  const auto giorni = [](Gioco& g, int giorno) { while (g.campagna().stato().giorno < giorno) { g.scegli(g.campagna().scelte().front()); g.battuta(); } };
+  // scrivere e leggere: intero o niente, e quello messo da parte non copre quello di prima
+  {
+    const std::string q = d.dove + "/prova.txt";
+    PRETENDI(nucleo::scrivi_sicuro(q, "uno") && nucleo::leggi_file(q) == "uno" && nucleo::scrivi_sicuro(q, "due") && nucleo::leggi_file(q) == "due" && !std::filesystem::exists(q + ".nuovo"));
+    PRETENDI(!nucleo::leggi_file(q, 2) && !nucleo::leggi_file(d.dove + "/manca") && !nucleo::leggi_file(d.dove));
+    PRETENDI(nucleo::metti_da_parte(q).string() == q + ".rovinato" && nucleo::scrivi_sicuro(q, "tre") && nucleo::metti_da_parte(q).string() == q + ".rovinato-2" && nucleo::leggi_file(q + ".rovinato") == "due");
+    std::filesystem::create_directories(q + "/dentro");            // al posto del file c'è una cartella piena: non si scrive, e resta com'è
+    PRETENDI(!nucleo::scrivi_sicuro(q, "quattro") && std::filesystem::exists(q + "/dentro") && !std::filesystem::exists(q + ".nuovo"));
+    std::filesystem::remove_all(q);
+  }
+  // ogni file che dura, rovinato in tre modi: torna l'ultima copia buona e quello rovinato resta lì accanto
+  std::string annali;
+  {
+    Gioco g(dati, file);
+    g.opzione(I::velocita, 1); g.opzione(I::musica, 3);
+    giorni(g, 5);
+    for (int k = 0; k < 60; ++k) g.battuta();                    // gli obiettivi si guardano una volta al secondo
+    PRETENDI(!g.annali().ottenuti.empty());
+    g.congeda(); annali = g.annali().scrivi();
+  }
+  PRETENDI(ce(".auto"));
+  d.scrivi("partita.sav.album", "album57 1\n3 2\n7 3\n");
+  d.scrivi("partita.sav.carri", "carri57 1\n" + [] { std::string s; for (int k = 0; k < 45; ++k) s += "1 "; return s; }());
+  d.scrivi("partita.sav.firme", "firme57 1\n" + [] { std::string s; for (int k = 0; k < 30; ++k) s += "1 "; return s; }());
+  d.scrivi("partita.sav.valle", "valle57 1\n" + [] { std::string s; for (int k = 0; k < 3 * nucleo::LUOGHI; ++k) s += "1 "; return s; }());
+  { Gioco g(dati, file); PRETENDI(g.album() == 2 && g.avviso().empty()); }
+  const std::array<const char*, 7> durano{".annali", ".impostazioni", ".ascolto", ".album", ".carri", ".firme", ".valle"};
+  for (const char* che : durano) PRETENDI(ce(std::string(che) + ".bak"));
+  for (int modo = 0; modo < 3; ++modo) {
+    for (const char* che : durano) {
+      std::string s = d.leggi("partita.sav" + std::string(che));
+      if (modo == 0) s.clear(); else if (modo == 1) s = "\x01\x02 niente di buono"; else if (std::string(che) == ".impostazioni") s = "???"; else s = s.substr(0, s.find('5')) + "57 99 " + s.substr(s.find('\n'));      // vuoto, spazzatura, versione che non c'è ancora
+      d.scrivi("partita.sav" + std::string(che), s);
+    }
+    Gioco g(dati, file);
+    PRETENDI(g.avviso().starts_with("Rovinati e ripresi") && g.annali().ottenuti.size() >= 1 && g.album() == 2 && g.opzione(I::velocita) == 1 && g.opzione(I::musica) == 3);
+    g.congeda();
+    for (const char* che : durano) PRETENDI(ce(std::string(che) + ".rovinato" + (modo ? "-" + std::to_string(modo + 1) : "")));
+    Annali q; PRETENDI(q.leggi_testo(d.leggi("partita.sav.annali")) && !q.ottenuti.empty());
+  }
+  // se anche la copia è rovinata si riparte da zero, ma tutti e due i file restano
+  d.scrivi("partita.sav.annali", "x"); d.scrivi("partita.sav.annali.bak", "y");
+  { Gioco g(dati, file); PRETENDI(g.avviso().starts_with("Non si leggono") && g.annali().ottenuti.empty()); g.congeda(); PRETENDI(d.leggi("partita.sav.annali.rovinato-4") == "x"); }
+  // ricominciare dal menu: prima si chiede, e la partita lasciata si riprende
+  for (const char* che : {".auto", ".precedente", ".precedente-2", ".precedente-3"}) std::filesystem::remove(file + che);
+  {
+    Gioco g(dati, file);
+    g.premi(Tasto::esc); g.premi(Tasto::n2);
+    PRETENDI(g.campagna().stato().seme != 195707 && !ce(".precedente"));                             // appena aperto non c'è niente da perdere, e non si chiede niente
+    g.nuova(11); giorni(g, 3);
+    const auto undici = g.campagna().stato().registro;
+    g.premi(Tasto::esc); g.premi(Tasto::giu); g.premi(Tasto::invio); g.disegna(t, p);
+    PRETENDI(g.campagna().stato().seme == 11 && g.campagna().stato().registro == undici);            // la vecchia trappola: Esc, giù, Invio
+    g.premi(Tasto::invio); PRETENDI(g.campagna().stato().registro == undici && !ce(".precedente"));
+    g.premi(Tasto::esc); g.premi(Tasto::n3); g.premi(Tasto::n2);
+    PRETENDI(g.campagna().stato().seme == 11 && g.campagna().stato().registro.empty() && ce(".precedente"));
+    g.nuova(12); gioca(g, 9);
+    const auto dodici = g.campagna().stato().registro;
+    g.premi(Tasto::esc); g.disegna(t, p); g.premi(Tasto::n6); g.disegna(t, p); g.premi(Tasto::n1);
+    PRETENDI(g.campagna().stato().seme == 11 && g.campagna().stato().registro == undici);
+    g.premi(Tasto::esc); g.premi(Tasto::n6); g.premi(Tasto::n1);                                     // e indietro: si sono scambiate
+    PRETENDI(g.campagna().stato().seme == 12 && g.campagna().stato().registro == dodici && !ce(".precedente-2") && !ce(".in-ripresa") && !ce(".scambio"));
+    g.congeda();
+  }
+  // riaprire e cominciare un'altra partita, come di serie: l'automatico di ieri non si copre. Ne restano tre, ognuna una volta sola
+  for (int sessione = 0; sessione < 4; ++sessione) {
+    Gioco g(dati, file);
+    g.nuova(static_cast<std::uint32_t>(20 + sessione)); giorni(g, 2);
+    g.congeda();
+  }
+  {
+    Gioco g(dati, file);
+    PRETENDI(g.riprendi_automatico() && g.campagna().stato().seme == 23 && ce(".precedente-3"));
+    g.nuova(1);
+    for (const std::uint32_t seme : {22u, 21u, 20u}) { g.premi(Tasto::esc); g.premi(Tasto::n6); g.premi(seme == 22 ? Tasto::n1 : seme == 21 ? Tasto::n2 : Tasto::n3); PRETENDI(g.campagna().stato().seme == seme && g.campagna().stato().giorno == 2); }
+    // chi torna a un salvataggio della stessa partita non riempie i posti
+    const std::string prima = d.leggi("partita.sav.precedente");
+    PRETENDI(g.salva()); giorni(g, 4); PRETENDI(g.carica()); giorni(g, 5);
+    PRETENDI(d.leggi("partita.sav.precedente") == prima);
+  }
+  // numeri a più cifre, nelle due lingue: le scritte stanno nei pulsanti (se no, disegnando, le prove si fermano)
+  {
+    Gioco g(dati, file);
+    g.nuova(899816); giorni(g, 12);
+    for (const int l : {1, 0}) {                                  // per ultimo l’italiano, che è la lingua delle prove dopo
+      g.opzione(I::lingua, l);
+      g.premi(Tasto::esc); g.premi(Tasto::n3); g.disegna(t, p); g.premi(Tasto::n2); PRETENDI(g.campagna().stato().registro.empty());
+      g.premi(Tasto::esc); g.disegna(t, p); g.premi(Tasto::n6); g.disegna(t, p); g.premi(Tasto::n1); PRETENDI(g.campagna().stato().seme == 899816 && g.campagna().stato().giorno == 12);
+    }
+  }
+  // un automatico che non si legge si mette da parte, non si copre
+  d.scrivi("partita.sav.auto", "segnale57 99 storie");
+  { Gioco g(dati, file); PRETENDI(!g.riprendi_automatico() && ce(".auto.rovinato") && g.avviso().starts_with("Non si leggono")); }
+  d.scrivi("partita.sav.auto", "segnale57 99 storie");
+  { Gioco g(dati, file); g.nuova(30); giorni(g, 2); g.congeda(); PRETENDI(ce(".auto.rovinato-2") && ce(".auto")); }
+  // il gioco cade: la partita è fra quelle di prima, e all'avvio lo si dice una volta
+  for (const char* che : {".auto", ".precedente", ".precedente-2", ".precedente-3"}) std::filesystem::remove(file + che);
+  {
+    Gioco g(dati, file);
+    g.nuova(40); gioca(g, 7);
+    PRETENDI(g.salvagente() && ce(".precedente") && ce(".interrotta"));
+  }
+  {
+    Gioco g(dati, file);
+    PRETENDI(g.avviso().starts_with("L’ultima volta") && !ce(".interrotta"));
+    g.premi(Tasto::esc); g.premi(Tasto::n6); g.premi(Tasto::n1);
+    PRETENDI(g.campagna().stato().seme == 40 && g.campagna().stato().registro.size() == 7 && ce(".auto"));
+  }
+  { Gioco g(dati, file); PRETENDI(!g.avviso().starts_with("L’ultima volta")); }
+  // uno scambio interrotto a metà si ritrova
+  std::filesystem::rename(file + ".auto", file + ".in-ripresa");
+  { Gioco g(dati, file); g.premi(Tasto::esc); g.premi(Tasto::n6); g.premi(Tasto::n1); PRETENDI(g.campagna().stato().seme == 40 && !ce(".in-ripresa")); }
+  // il disco non accetta niente: lo si dice, e la pellicola nuova non comincia
+  {
+    Gioco g(dati, file);
+    g.nuova(50); gioca(g, 5);
+    std::filesystem::create_directories(file + ".scambio/dentro");
+    g.premi(Tasto::esc); g.premi(Tasto::n2); g.premi(Tasto::n2);
+    PRETENDI(g.campagna().stato().seme == 50 && g.avviso().starts_with("Non riesco"));
+    std::filesystem::remove_all(file + ".scambio");
+    std::filesystem::remove(file + ".impostazioni"); std::filesystem::create_directories(file + ".impostazioni/dentro");
+    g.opzione(I::velocita, 2); g.battuta();
+    PRETENDI(g.avviso().starts_with("Non riesco a scrivere"));
+  }
+  std::puts("annali, partite, automatico e cadute: niente si perde");
+  return 0;
+}
+
 static int modifiche() {
   const Provvisoria d;
   const std::string dati = SEGNALE_DATI, comprese = dati + "/../mod", file = d.dove + "/partita.sav";
@@ -467,6 +621,14 @@ static int modifiche() {
     // il gioco si interrompe caricandola: la volta dopo sono tutte ferme, e poi ci si riprova
     { Catalogo x(dati, comprese, d.dove); PRETENDI(!x.prudenza().empty() && x.attive() == 0); }
     { Catalogo x(dati, comprese, d.dove); PRETENDI(x.prudenza().empty() && x.attive() == 1); x.scampato(); }
+    // chi chiude subito non è caduto: le mod restano accese. Chi cade sì
+    { Gioco g(dati, "", d.dove); PRETENDI(g.catalogo().attive() == 1 && std::filesystem::exists(d.dove + "/mod/in_carico.txt")); g.congeda(); PRETENDI(!std::filesystem::exists(d.dove + "/mod/in_carico.txt")); }
+    { Gioco g(dati, "", d.dove); PRETENDI(g.catalogo().prudenza().empty() && g.catalogo().attive() == 1); }
+    { Gioco g(dati, "", d.dove); PRETENDI(!g.catalogo().prudenza().empty() && g.catalogo().attive() == 0); }
+    // una cartella accanto che comincia per «mod» non è già installata; quelle dentro sì
+    d.scrivi("mod-scaricate/prova-uno/mod.txt", "nome = Prova\n");
+    { Catalogo x(dati, comprese, d.dove); PRETENDI(x.installa(d.dove + "/mod-scaricate/prova-uno")[0].starts_with("Installata prova-uno") && x.installa(d.dove + "/mod/prova-uno")[0].starts_with("È già al suo posto")); }
+    { Catalogo x(dati, comprese, d.dove); x.cestina(static_cast<std::size_t>(x.trova("prova-uno"))); std::filesystem::remove_all(d.dove + "/mod-scaricate"); }
     { Catalogo x(dati, comprese, d.dove); PRETENDI(x.attive() == 1); x.scampato();
       const auto i = static_cast<std::size_t>(x.trova(id));
       PRETENDI(x.esporta(i)[0].starts_with("Scritto ") && x.cestina(i)[0].find("cestino") != std::string::npos && x.trova(id) < 0);
@@ -479,7 +641,8 @@ static int modifiche() {
   // quelle rovinate dicono dove e perché, e restano spente
   const std::vector<std::array<std::string, 3>> guasti{{"testi/x.tsv", "luogo.20\tsolo due\n", "testi/x.tsv:1: servono tre"}, {"testi/x.tsv", "\nluogo.999\ta\tb\n", "testi/x.tsv:2: il gioco non ha"}, {"regole/v.txt", "strade 900\n", "regole/v.txt:1:"}, {"regole/v.txt", "luogo 29 22 23\n", "regole/v.txt:1:"},
       {"colori/interfaccia.txt", "testo rosso\n", "colori/interfaccia.txt:1:"}, {"immagini/mappa.bmp", "BMniente", "immagini/mappa.bmp: non è"}, {"suoni/click.wav", "RIFF", "suoni/click.wav: non è"}, {"suoni/boh.wav", "RIFF", "suoni/boh.wav: il gioco non ha"}, {"obiettivi/o.tsv", "@\tNiente\tNothing\n", "obiettivi/o.tsv: "},
-      {"obiettivi/o.tsv", "@\tLa valle\tThe valley\nq\tinventata\t1\ta\ta\ta\ta\t1\tcoppa 0 0\n", "obiettivi/o.tsv: "}, {"caratteri/t16.psf", "xx", "caratteri/t16.psf: "}, {"mod.txt", "nome\n", "mod.txt:1:"}, {"musica/01.wav", std::string(60, 'R'), "musica/01.wav: "}};
+      {"obiettivi/o.tsv", "@\tLa valle\tThe valley\nq\tinventata\t1\ta\ta\ta\ta\t1\tcoppa 0 0\n", "obiettivi/o.tsv: "}, {"caratteri/t16.psf", "xx", "caratteri/t16.psf: "}, {"caratteri/t16.psf", psf(0, 16, 8, true), "caratteri/t16.psf: "}, {"caratteri/t16.psf", psf(1, 16, 8, true), "caratteri/t16.psf: "}, {"caratteri/t16.psf", psf(15, 16, 8, true), "caratteri/t16.psf: "}, {"caratteri/t16.psf", psf(16, 16, 8, false), "caratteri/t16.psf: "},
+      {"immagini/mappa.bmp", [] { Immagine q; q.w = q.h = 4; q.px.assign(16, 0); q.colori.assign(96, 0); std::string b = Catalogo::bmp(q); b[22] = b[23] = b[24] = 0; b[25] = '\x80'; return b; }(), "immagini/mappa.bmp: è"}, {"mod.txt", "nome\n", "mod.txt:1:"}, {"musica/01.wav", std::string(60, 'R'), "musica/01.wav: "}};
   for (const auto& g : guasti) {
     std::filesystem::remove_all(d.dove + "/mod");
     d.scrivi("mod/rotta/mod.txt", "nome = Rotta\n"); d.scrivi("mod/rotta/" + g[0], g[1]); d.scrivi("mod/ordine.txt", "+ rotta\n");
@@ -572,8 +735,7 @@ static int prova(int quante) {
     if (i % 3 == 0) {                                  // dal menu si apre una fuga di prova: la campagna non deve accorgersene
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      g.premi(Tasto::invio);
+      ai_minigiochi(g);
       preme(g, '1');
       if (!g.in_libera()) { std::fputs("partita libera non aperta\n", stderr); return 1; }
       for (int k = 0; k < 200 && !g.fuga()->stato().esito; ++k) evade(g, true);
@@ -585,8 +747,7 @@ static int prova(int quante) {
     if (i % 3 == 1) {                                  // la serie libera: sei vittorie di fila, sempre fuori dalla campagna
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      preme(g, '!');
+      ai_minigiochi(g);
       preme(g, '2');
       for (int giro = 0; giro < nucleo::Sfida::SFIDE; ++giro) {
         if (!g.in_libera() || !g.sfida() || g.sfida()->stato().giro != giro) { std::fprintf(stderr, "serie libera ferma alla sfida %d\n", giro + 1); return 1; }
@@ -602,8 +763,7 @@ static int prova(int quante) {
     if (i % 6 == 4) {                                  // i sei allarmi, da tre a otto focolai
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      preme(g, '!');
+      ai_minigiochi(g);
       preme(g, '4');
       for (int k = 0; k < 6; ++k) {
         if (!g.in_libera() || !g.incendio() || g.incendio()->focolai() != 3 + k) { std::fprintf(stderr, "serie degli allarmi ferma al %d\n", k + 1); return 1; }
@@ -618,8 +778,7 @@ static int prova(int quante) {
     if (i % 6 == 1) {                                  // il volo libero: ore, venti, quote, salti sulla carta, album, e niente resta nella campagna
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      preme(g, '!');
+      ai_minigiochi(g);
       preme(g, '5');
       if (!g.in_libera() || !g.volo() || g.tappa() != 1) { std::fputs("volo libero non aperto\n", stderr); return 1; }
       for (int k = 0; k < 120 && g.volo(); ++k) {
@@ -640,8 +799,7 @@ static int prova(int quante) {
     if (i % 6 == 3) {                                  // i convogli liberi: ogni zona, da zero a tre jet, sereno e tempesta, le quattro ore
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      preme(g, '!');
+      ai_minigiochi(g);
       preme(g, '6');
       for (int giro = 0; giro < 8; ++giro) {
         if (!g.in_libera() || !g.fronte() || g.schieramento() != 0) { std::fprintf(stderr, "convoglio libero non aperto, giro %d\n", giro); return 1; }
@@ -662,8 +820,7 @@ static int prova(int quante) {
     if (i % 6 == 0) {                                  // i soccorsi liberi: ogni zona e contatto, da due a sei formiche, le quattro ore, a passi e in tempo reale
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      preme(g, '!');
+      ai_minigiochi(g);
       preme(g, '7');
       for (int giro = 0; giro < 10; ++giro) {
         if (!g.in_libera() || !g.soccorso() || g.rientro() != 0) { std::fprintf(stderr, "soccorso libero non aperto, giro %d\n", giro); return 1; }
@@ -684,8 +841,7 @@ static int prova(int quante) {
     if (i % 3 == 2) {                                  // i quattro rivali, uno dopo l'altro, nei tre ritmi
       const auto prima = impronta(g.campagna());
       preme(g, 'e');
-      for (int k = 0; k < 12; ++k) preme(g, '_');
-      preme(g, '!');
+      ai_minigiochi(g);
       preme(g, '3');
       g.disegna(t, p);
       preme(g, static_cast<char>('1' + i / 3 % 3));
@@ -1261,7 +1417,7 @@ static int prova(int quante) {
     for (const auto& m : Annali::misure()) if (const auto k = conti.find(m.chiave); k == conti.end() || !k->second) std::fprintf(stderr, " %s", m.chiave);
     std::fputs("\n", stderr);
   }
-  std::remove(file.c_str()); std::remove((file + ".album").c_str()); std::remove((file + ".carri").c_str()); std::remove((file + ".firme").c_str()); std::remove((file + ".valle").c_str()); std::remove((file + ".annali").c_str()); std::remove((file + ".ascolto").c_str());
+  { const auto q = std::filesystem::path(file); std::error_code e; std::vector<std::filesystem::path> miei; for (const auto& i : std::filesystem::directory_iterator(q.parent_path())) if (i.path().filename().string().starts_with(q.filename().string())) miei.push_back(i.path()); for (const auto& i : miei) std::filesystem::remove(i, e); }
   for (const int k : paese) std::fprintf(stderr, "%d ", k);
   std::fputs("| notti: ", stderr); for (const int k : notti) std::fprintf(stderr, "%d ", k);
   std::fputs("\n", stderr);
@@ -1302,6 +1458,60 @@ static int icone(const char* file, int pagina) {
 }
 
 // La prima volta: dischi mancanti, sbagliati, uno alla volta, tutti; e il risultato uguale alle risorse estratte. 77: qui non ci sono i dischi
+// Le cose che si possono provare senza i dischi: scritture, archivi, caratteri. Girano a ogni modifica, anche dove gli originali non ci sono
+int fondamenta() {
+  namespace fs = std::filesystem;
+  const fs::path casa = fs::temp_directory_path() / ("segnale57-fondamenta-" + std::to_string(getpid()));
+  fs::remove_all(casa); fs::create_directories(casa);
+  int male = 0;
+  const auto pretendi = [&](bool v, const char* che) { if (!v) { std::fprintf(stderr, "fondamenta: %s\n", che); ++male; } };
+  const auto lancia = [](const auto& f) { try { f(); return false; } catch (const std::exception&) { return true; } };
+  // file
+  const fs::path f = casa / "cartella" / "file";
+  pretendi(nucleo::scrivi_sicuro(f, "uno") && nucleo::scrivi_sicuro(f, "due") && nucleo::leggi_file(f) == "due" && !fs::exists(f.string() + ".nuovo"), "scrittura sicura");
+  pretendi(!nucleo::leggi_file(casa / "niente") && !nucleo::leggi_file(casa) && !nucleo::leggi_file(f, 2), "letture che devono fallire");
+  pretendi(!nucleo::scrivi_sicuro(f / "sotto", "x") && nucleo::leggi_file(f) == "due", "scrittura impossibile");
+  const auto a = nucleo::metti_da_parte(f);
+  pretendi(nucleo::scrivi_sicuro(f, "tre"), "riscrittura");
+  const auto b = nucleo::metti_da_parte(f);
+  pretendi(a != b && nucleo::leggi_file(a) == "due" && nucleo::leggi_file(b) == "tre" && !fs::exists(f), "due file rovinati non si coprono");
+  // archivi: andata e ritorno, rovinati a caso, e quelli che si gonfiano
+  nucleo::Pacco pacco;
+  for (int k = 0; k < 6; ++k) { std::string d; for (int j = 0; j < 400 * k; ++j) d += static_cast<char>('a' + j * j % (k + 3)); pacco.voci.push_back({"p/" + std::to_string(k), d}); }
+  const std::string zip = pacco.zip();
+  { const auto q = nucleo::Pacco::apri(zip); pretendi(q.voci.size() == 6 && q.zip() == zip, "zip: andata e ritorno"); }
+  std::uint32_t caso = 57;
+  for (int k = 0; k < 3000; ++k) {
+    std::string s = zip;
+    for (int j = 0; j < 1 + k % 4; ++j) { caso = caso * 1664525u + 1013904223u; s[(caso >> 8) % s.size()] = static_cast<char>(caso >> 24); }
+    if (k % 5 == 0) s.resize((caso >> 8) % s.size());
+    try { (void)nucleo::Pacco::apri(s); } catch (const std::exception&) {}      // basta che non cada
+  }
+  nucleo::Pacco gonfio;
+  for (int k = 0; k < 400; ++k) gonfio.voci.push_back({"d" + std::to_string(k) + ".adf", std::string(Originali::DISCO, '\0')});
+  gonfio.voci.push_back({"altro.bin", std::string(40u << 20, '\0')});
+  pretendi(nucleo::scrivi_sicuro(casa / "gonfio.zip", gonfio.zip()), "scrittura dello zip");
+  { Originali o; pretendi(o.cerca(casa / "gonfio.zip") == 0 && o.saltati() == 1 && !o.completi(), "uno zip senza fondo non si ferma"); }
+  // caratteri: quelli nostri si leggono, quelli con le misure sballate no
+  const std::string buono = nucleo::leggi_file(SEGNALE_DATI "/caratteri/t16.psf").value_or("");
+  const auto prova = [&](std::string s) { return nucleo::scrivi_sicuro(casa / "c.psf", s) && lancia([&] { const Carattere c((casa / "c.psf").string()); }); };
+  if (buono.size() < 1000 || prova(buono)) { std::fputs("fondamenta: il carattere del gioco non si legge\n", stderr); return 1; }
+  pretendi(prova("") && prova("PSF") && prova(buono.substr(0, 200)), "caratteri troncati");
+  pretendi(!prova(psf(16, 16, 8, true)) && !prova(psf(32, 16, 12, true)) && !prova(psf(16, 16, 8, false)), "un carattere PSF2 giusto non si legge");
+  for (const auto& [passo, alto, largo] : {std::array{0u, 16u, 8u}, {1u, 16u, 8u}, {15u, 16u, 8u}, {17u, 16u, 8u}, {16u, 16u, 12u}, {16u, 0u, 8u}, {0u, 0u, 0u}, {16u, 16u, 0u}, {2u, 1u, 65535u}, {16u, 1u << 31, 8u}, {200u, 200u, 8u}}) pretendi(prova(psf(passo, alto, largo, true)), "un carattere con le misure sballate passa");
+  for (int k = 0; k < 2000; ++k) {
+    std::string s = k % 4 < 2 ? buono : psf(16, 16, 8, true);
+    for (int j = 0; j < 1 + k % 3; ++j) { caso = caso * 1664525u + 1013904223u; s[(caso >> 8) % (k % 2 ? 32 : s.size())] = static_cast<char>(caso >> 24); }
+    if (!nucleo::scrivi_sicuro(casa / "c.psf", s)) break;
+    try { const Carattere c((casa / "c.psf").string()); static Tela t; c.scrivi(t, 900, 530, "Prova… àèì ?", 1); } catch (const std::exception&) {}
+  }
+  // impostazioni: andata e ritorno
+  { Impostazioni i, j; pretendi(j.leggi(i.scrivi()) && j.scrivi() == i.scrivi(), "impostazioni: andata e ritorno"); pretendi(!j.leggi("\x01\x02 robaccia"), "impostazioni illeggibili"); }
+  fs::remove_all(casa);
+  if (!male) std::puts("fondamenta: file, archivi, caratteri e impostazioni a posto");
+  return male ? 1 : 0;
+}
+
 int ingresso(const std::string& dischi) {
   namespace fs = std::filesystem;
   const std::string dati = SEGNALE_DATI;
@@ -1329,6 +1539,32 @@ int ingresso(const std::string& dischi) {
   const fs::path e = casa / "estratti", vere = fs::path(dati) / "estratti";
   pretendi(byte(e / "testi.tsv") == byte(vere / "testi.tsv"), "testi diversi");
   { const Archivio a((e / "risorse.bin").string()), b((vere / "risorse.bin").string()); pretendi(a.immagini().size() == b.immagini().size() && a.suoni().size() == b.suoni().size() && (a.grezzo("brano/map") == nullptr) == (b.grezzo("brano/map") == nullptr), "senza i MIDI mancano altri pezzi"); const Musica m(a); pretendi(m.ha(0, Musica::amiga) && !m.ha(0, Musica::dos), "senza i MIDI la musica Amiga deve restare"); }
+  // le risorse hanno la loro impronta: rovinate, troncate o vuote si riconoscono, e se i dischi sono ancora lì si rifanno da sole
+  {
+    const auto finti = casa / "dati";                             // i dati senza estratti accanto, come nei pacchetti
+    fs::create_directories(finti); fs::copy(fs::path(dati) / "caratteri", finti / "caratteri", fs::copy_options::recursive); fs::copy_file(fs::path(dati) / "ricetta.bin", finti / "ricetta.bin");
+    const auto come = [&] { return Ingresso::stato(finti.string(), casa.string()); };
+    const auto scrivi = [](const fs::path& q, const std::string& s) { std::ofstream(q, std::ios::binary) << s; };
+    const std::string sane = byte(e / "risorse.bin"), testi = byte(e / "testi.tsv"), sigillo = byte(e / "ricetta.txt"), solo = sigillo.substr(0, sigillo.find('\n') + 1);
+    pretendi(come() == Ingresso::buone, "le risorse appena fatte non risultano buone");
+    scrivi(e / "ricetta.txt", solo); pretendi(come() == Ingresso::buone && byte(e / "ricetta.txt") == sigillo, "quelle della 0.99.0 non ricevono la loro impronta");
+    std::string s = sane; s[s.size() / 2] = static_cast<char>(s[s.size() / 2] ^ 255);
+    scrivi(e / "risorse.bin", s); pretendi(come() == Ingresso::rovinate, "un byte cambiato non si nota");
+    scrivi(e / "risorse.bin", sane.substr(0, 5000000)); pretendi(come() == Ingresso::rovinate, "risorse troncate non si notano");
+    scrivi(e / "ricetta.txt", solo); pretendi(come() == Ingresso::rovinate, "troncate e senza impronta non si notano");
+    { Ingresso i(finti.string(), casa.string(), true); i.perche(Ingresso::rovinate); i.disegna(t, p); pretendi(i.da_solo({}) && come() == Ingresso::buone, "rovinate, non si rifanno da sole"); }
+    scrivi(e / "risorse.bin", sane); scrivi(e / "testi.tsv", ""); pretendi(come() == Ingresso::rovinate, "testi vuoti non si notano");
+    scrivi(e / "testi.tsv", testi); scrivi(e / "ricetta.txt", "vecchia\n"); pretendi(come() == Ingresso::vecchie, "la ricetta di un'altra versione non si nota");
+    fs::remove(e / "testi.tsv"); pretendi(come() == Ingresso::assenti, "un file che manca non si nota");
+  }
+  {                                                              // uno zip che si gonfia all'infinito: si smette, e lo si dice
+    nucleo::Pacco z;
+    for (int k = 0; k < 400; ++k) z.voci.push_back({"d" + std::to_string(k) + ".adf", std::string(Originali::DISCO, '\0')});
+    for (int k = 0; k < 3; ++k) z.voci.push_back({"altro" + std::to_string(k) + ".bin", std::string(20u << 20, '\0')});
+    { std::ofstream f(casa / "gonfio.zip", std::ios::binary); f << z.zip(); }
+    Originali o; pretendi(o.cerca(casa / "gonfio.zip") == 0 && o.saltati() == 1, "uno zip senza fondo non si ferma");
+    Ingresso i(dati, casa.string(), true); pretendi(!i.guarda((casa / "gonfio.zip").string()) && i.messaggio().find("troppo grande") != std::string::npos, "e non si dice perché");
+  }
   { Ingresso i(dati, casa.string(), false); pretendi(i.guarda(dischi), "la cartella intera non basta"); }
   pretendi(byte(e / "risorse.bin") == byte(vere / "risorse.bin"), "risorse diverse da quelle estratte");
   { std::ofstream f(e / "ricetta.txt"); f << "vecchia\n"; }
@@ -1339,11 +1575,14 @@ int ingresso(const std::string& dischi) {
 }
 
 int main(int n, char** v) try {
+  Testi::severo = true;
   if (n == 3 && !std::strcmp(v[1], "--ingresso")) return ingresso(v[2]);
   if (n >= 3 && !std::strcmp(v[1], "--musica")) return musiche(v[2], n > 3 ? std::atoi(v[3]) : 60);
   if (n == 4 && !std::strcmp(v[1], "--icone")) return icone(v[2], std::atoi(v[3]));
   if (n == 2 && !std::strcmp(v[1], "--pagine")) return pagine();
   if (n == 2 && !std::strcmp(v[1], "--opzioni")) return opzioni();
+  if (n == 2 && !std::strcmp(v[1], "--salvataggi")) return salvataggi();
+  if (n == 2 && !std::strcmp(v[1], "--fondamenta")) return fondamenta();
   if (n == 2 && !std::strcmp(v[1], "--mod")) return modifiche();
   if (n == 3 && !std::strcmp(v[1], "--prova")) return prova(std::atoi(v[2]));
   if (n < 4) { std::fputs("uso: foto FILE.bmp SEME TASTI [PASSI] | foto --prova QUANTE\n", stderr); return 2; }

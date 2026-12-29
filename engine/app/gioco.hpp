@@ -2,7 +2,10 @@
 // Il gioco: riceve tasti e mouse, applica le scelte alla campagna, disegna tutto sulla tela. Non conosce SDL.
 #include <algorithm>
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
+#include <set>
 #include <tuple>
 #include <utility>
 #include <string>
@@ -13,7 +16,6 @@
 #include "app/campo.hpp"
 #include "app/carta.hpp"
 #include "app/comandi.hpp"
-#include "app/corsia.hpp"
 #include "app/formicaio.hpp"
 #include "app/impostazioni.hpp"
 #include "app/interno.hpp"
@@ -22,15 +24,18 @@
 #include "app/musica.hpp"
 #include "app/pista.hpp"
 #include "app/scena.hpp"
+#include "app/schermata.hpp"
 #include "app/stanza.hpp"
 #include "app/strada.hpp"
 #include "app/valle.hpp"
 #include "app/viale.hpp"
+#include "nucleo/fuga.hpp"
 
 class Gioco {
  public:
   // salvataggio: file della partita, vuoto = mai su disco; casa: la cartella con le mod di chi gioca, vuota = solo quelle comprese
   Gioco(const std::string& dati, const std::string& salvataggio, const std::string& casa = "");
+  ~Gioco();
   void nuova(std::uint32_t seme);
   void premi(Tasto k);
   void tieni(Tasto k, bool giu);                                 // frecce tenute premute, per guidare nel formicaio
@@ -48,7 +53,7 @@ class Gioco {
   std::vector<std::string> prendi_suoni() { return std::exchange(suoni_, {}); }
   const nucleo::Campagna& campagna() const { return c_; }
   const nucleo::Discesa* discesa() const { return nido_ ? &*nido_ : nullptr; }
-  const nucleo::Fuga* fuga() const { return fuga_ ? &*fuga_ : nullptr; }
+  const nucleo::Fuga* fuga() const;
   const nucleo::Sfida* sfida() const { return sfida_ ? &*sfida_ : nullptr; }
   const nucleo::Lame* duello() const { return duello_ ? &*duello_ : nullptr; }
   const nucleo::Incendio* incendio() const { return fuoco_ ? &*fuoco_ : nullptr; }
@@ -86,7 +91,8 @@ class Gioco {
   const Impostazioni& impostazioni() const { return imp_; }
   void quadri(int al_secondo) { quadri_ = al_secondo; }          // per il contatore in un angolo
   bool riprendi_automatico();
-  bool in_minigioco() const { return nido_ || fuga_ || sfida_ || duello_ || capitolo_ >= 0 || tappa_ >= 0 || schiera_ >= 0 || rientro_ >= 0; }
+  bool in_minigioco() const;
+  int aperte() const;                                            // quante schermate insieme: più di una è uno sbaglio
   void apri_impostazioni(int pagina = 0);
   void apri_mod();
   void apri_studio(int genere);
@@ -105,18 +111,20 @@ class Gioco {
   Musica& musica() { return musica_; }
   float guadagno(Volume v) const;                                // 0 muto, 1 come l'originale; la musica si abbassa in pausa
   void segna_tasto(bool mouse) { ++(mouse ? annali_.clic : annali_.tasti); }
-  void congeda();                                                // si chiude: gli annali vanno su disco
+  void congeda();                                                // si chiude: partita e annali vanno su disco
+  bool salvagente() noexcept;                                    // il gioco sta cadendo: mette in salvo quello che può. Vero se ha salvato la partita
   const Annali& annali() const { return annali_; }
   const Medaglie& medaglie() const { return medaglie_; }
   void vetrina(bool si) { vetrina_ = si; }                       // per le immagini del README: mostra ottenuto quello che non lo è
   void annuncia(std::size_t i) { annunci_.push_back(i); }
+  const std::string& avviso() const { return avviso_; }          // l'ultima cosa detta a chi gioca
   bool scegli(int id);
   bool apri(int id);                                             // la voce di quella scelta, come se la si cliccasse
   bool salva() { return salva_in(file_); }
   bool carica() { return carica_da(file_); }
 
  private:
-  enum class Vista { scena, mappa, taccuino, aiuto, menu, prove, radio, elmer, registro, paese, notti, musica, annali, medaglie };
+  enum class Vista { scena, mappa, taccuino, aiuto, menu, prove, radio, elmer, registro, paese, notti, musica, annali, medaglie, conferma, prima };
   enum class Scheda { gente, legami, nastri, voci, roghi, prove, ombre, giornale, lasciti };         // le pagine del paese
   enum class Pagina { posto, officina, colonia };                // il pannello accanto alla carta
   struct Voce { std::string nome, nota; std::function<void()> fai; grafica::Colore tinta; };
@@ -141,6 +149,8 @@ class Gioco {
   void vista_mappa(grafica::Tela& t);
   void vista_taccuino(grafica::Tela& t);
   void vista_aiuto(grafica::Tela& t);
+  bool nei_menu() const { return vista_ == Vista::menu || vista_ == Vista::prove || vista_ == Vista::conferma || vista_ == Vista::prima; }
+  void chiedi_nuova(std::uint32_t seme);                         // una pellicola nuova: se ce n'è una avviata, prima si chiede
   void vista_menu(grafica::Tela& t);
   void vista_fine(grafica::Tela& t);
   void titolo(grafica::Tela& t, const std::string& s);
@@ -159,16 +169,13 @@ class Gioco {
   void carta_nido(grafica::Tela& t);
   void disegna_nido(grafica::Tela& t, grafica::Tavolozza& p, float frazione);
 
-  // reparto.cpp
-  static std::uint32_t seme_fuga(const nucleo::Campagna& c);
-  void entra_reparto(bool libera);
-  void lascia_reparto();
-  void muovi_reparto(int j);
-  std::vector<Voce> voci_reparto();
-  void premi_reparto(Tasto k);
-  void clic_reparto(int px, int py);
-  std::string avviso_reparto() const;
-  void disegna_reparto(grafica::Tela& t, grafica::Tavolozza& p, float frazione);
+  // schermate.cpp: i minigiochi in fila, ognuno dietro la stessa interfaccia
+  class Ospedale;                                                // reparto.hpp
+  struct Adattatori;                                             // quelli che stanno ancora qui dentro
+  void monta_schermate();
+  Schermata* davanti() const;                                    // la prima aperta, o niente
+  std::vector<std::unique_ptr<Schermata>> schermate_;
+  Ospedale* ospedale_ = nullptr;
 
   // corsa.cpp
   void entra_sfida(bool libera, int giro = 0);
@@ -404,7 +411,7 @@ class Gioco {
   void scrivi_ascolto() const;
   void scrivi_annali() const;
   Annali::Conto raccolte() const;
-  std::optional<std::pair<Annali::Prova, const void*>> prova_in_corso() const;
+  std::optional<Schermata::InCorso> prova_in_corso() const;
   void sorveglia();                                              // nota gli esiti dei minigiochi e gli obiettivi raggiunti
   void archivia();
   void apri_pagina(Vista v);
@@ -431,9 +438,25 @@ class Gioco {
   // regola.cpp
   enum class Foglio { nessuno, regole, mod, studio };            // sopra tutto il resto, che intanto sta fermo
   struct Riga_ { enum Che { voce, tasto, pagina, tutto } che; int i; };
+  // salvataggi.cpp
+  struct Prima { int posto; std::uint32_t seme; int giorno, scelte; };                               // una partita lasciata per un'altra
+  static constexpr int PRIMA = 3;
   bool salva_in(const std::string& file) const;
   bool carica_da(const std::string& file);
   void salva_da_solo();
+  bool salva_auto();
+  bool avviata() const;                                          // c'è una partita che dispiacerebbe perdere
+  bool accantona();
+  bool fai_posto(const std::string& file);
+  std::string posto_prima(int k) const;
+  const std::vector<Prima>& di_prima();
+  void riprendi_prima(int k);
+  void ricomincia(std::uint32_t seme);
+  // Un file che dura fra una partita e l'altra. `leggi` dice se l'ha capito: se no il file si mette da parte e si prova l'ultima copia buona
+  void leggi_resto(const std::string& file, std::array<const char*, 2> cosa, const std::function<bool(const std::string&)>& leggi);
+  void scrivi_resto(const std::string& file, const std::string& testo) const;
+  void scrivi_impostazioni() const;
+  void avvisa_rovinati();
   bool a_orologio() const;                                       // si gioca contro il tempo vero
   std::vector<Riga_> linee() const;
   void chiudi_foglio();
@@ -463,12 +486,19 @@ class Gioco {
 
   Catalogo mod_;                                                 // prima di tutto il resto: gli archivi li dà lui
   std::string base_, file_;                                      // il salvataggio, e quello di queste regole: con orari di una mod si gioca a parte
+  std::set<std::string> intoccabili_;                            // file che non si leggono e non si possono spostare: non ci si scrive sopra
+  std::vector<std::pair<std::array<const char*, 2>, bool>> rovinati_;                                // che cosa non si leggeva, e se l'ultima copia era buona
+  mutable bool non_scrive_ = false;                              // l'ultima scrittura non è riuscita
+  bool detto_disco_ = false;                                     // e lo si è già detto
+  bool auto_mio_ = false;                                        // il salvataggio automatico su disco è di questa partita
+  bool insieme_ = false;                                         // si cambiano tante impostazioni: il file si scrive alla fine
+  std::vector<Prima> prima_; bool prima_letta_ = false;
+  std::uint32_t seme_nuovo_ = 0;                                 // la pellicola che aspetta conferma
   grafica::Archivio a_;
   grafica::Testi t_;
   grafica::Carattere piccolo_, medio_, grande_;
   Scena scena_;
   Formicaio formicaio_;
-  Corsia corsia_;
   Strada strada_;
   Arena arena_;
   Stanza stanza_;
@@ -495,7 +525,6 @@ class Gioco {
   std::uint32_t giornate_di_ = 0; std::size_t giornate_n_ = ~std::size_t{0};
   nucleo::Campagna c_;
   std::optional<nucleo::Discesa> nido_;                          // la spedizione in corso
-  std::optional<nucleo::Fuga> fuga_;                             // la fuga dall'ospedale in corso
   std::optional<nucleo::Sfida> sfida_;                           // la corsa contro Ice
   int foglietto_ = -1, seguito_nettuno_ = 0;                     // la pagina aperta di Neptune, e la decisione di cui racconta il seguito
   std::optional<nucleo::Lame> duello_;                           // il duello al coltello

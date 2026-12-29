@@ -39,7 +39,7 @@ class Impostazioni {
   int percento() const;                                          // la velocità di gioco
   static std::string valore(const Riga& r, int v, bool italiano);
   std::string scrivi() const;
-  void leggi(const std::string& testo);                          // le righe che non capisce le salta
+  bool leggi(const std::string& testo);                          // le righe che non capisce le salta; falso se non ne ha capita nessuna
   void correggi(grafica::Tavolozza& p) const;                    // luce, contrasto, colori: l'ultima cosa prima dello schermo
   static std::array<int, 4> riquadro(int modo, int largo, int alto);                                 // dove va l'immagine: x, y, larga, alta
   Comandi tasti;

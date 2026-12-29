@@ -1,11 +1,10 @@
 #include "app/gioco.hpp"
+#include "app/reparto.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
+#include <stdexcept>
 
 using namespace nucleo;
 using namespace grafica;
@@ -22,7 +21,8 @@ bool noto(const std::vector<int>& v, int k) { return std::find(v.begin(), v.end(
 Gioco::Gioco(const std::string& dati, const std::string& salvataggio, const std::string& casa)
     : mod_(dati, dati + "/../mod", casa), base_(salvataggio), file_(salvataggio.empty() || mod_.regole_attive().empty() ? salvataggio : salvataggio + "." + mod_.regole_attive()),
       a_(mod_.prendi_archivio()), t_(mod_.prendi_testi()), piccolo_(mod_.carattere("t14")), medio_(mod_.carattere("t16")),
-      grande_(mod_.carattere("t24")), scena_(a_), formicaio_(a_), corsia_(a_), strada_(a_), arena_(a_), stanza_(a_), valle_(a_), campo_(a_, valle_), pista_(a_, valle_), mappa_(a_), interno_(a_), viale_(a_), musica_(a_), medaglie_(dati + "/obiettivi.tsv", a_, mod_.obiettivi_in_piu()), c_(a_.orari(), 195707) {
+      grande_(mod_.carattere("t24")), scena_(a_), formicaio_(a_), strada_(a_), arena_(a_), stanza_(a_), valle_(a_), campo_(a_, valle_), pista_(a_, valle_), mappa_(a_), interno_(a_), viale_(a_), musica_(a_), medaglie_(dati + "/obiettivi.tsv", a_, mod_.obiettivi_in_piu()), c_(a_.orari(), 195707) {
+  monta_schermate();
   leggi_album();
   leggi_ruolino();
   leggi_firme();
@@ -34,228 +34,13 @@ Gioco::Gioco(const std::string& dati, const std::string& salvataggio, const std:
 void Gioco::nuova(std::uint32_t seme) {
   archivia();
   c_ = Campagna(a_.orari(), seme % 1000000);
-  nido_.reset(); fuga_.reset(); sfida_.reset(); duello_.reset(); azione_.reset(); foglietto_ = -1; seguito_nettuno_ = 0; fuoco_.reset(); capitolo_ = -1; volo_.reset(); tappa_ = -1; fronte_.reset(); schiera_ = -1; soccorso_.reset(); rientro_ = -1; via_.clear(); meta_ritorno_.reset(); libera_ = album_aperto_ = segue_ = false; tenuti_.clear(); pausa_ = carta_ = false;
-  vista_ = Vista::scena; mira_ = false; scelta_ = 0; visti_ = 0; notizia_ = dicitore_ = 0; mostrato_ = -1; fascicolo_ = ombra_ = lascito_ = 0; interno_.congeda(); viale_.ferma(); pista_sua_ = false; anteprima_.reset(); sala_ = -1; stanza_.arreda(0, 28);
+  for (const auto& s : schermate_) s->chiudi();
+  libera_ = pausa_ = carta_ = false; tenuti_.clear();
+  vista_ = Vista::scena; mira_ = false; scelta_ = 0; visti_ = 0; notizia_ = dicitore_ = 0; mostrato_ = -1; fascicolo_ = ombra_ = lascito_ = 0; interno_.congeda(); viale_.ferma(); pista_sua_ = false; anteprima_.reset();
   apri_valle(); vista_ = Vista::scena;
+  auto_mio_ = false;
   scena_.riparti();
 }
-
-bool Gioco::salva_in(const std::string& file) const {
-  if (file.empty()) return false;
-  const std::string nuovo = file + ".nuovo";        // prima il file nuovo per intero, poi il cambio di nome
-  {
-    std::ofstream f(nuovo);
-    f << "segnale57 13 " << c_.stato().seme << ' ' << c_.episodi() << ' ' << c_.stato().registro.size();
-    for (const int id : c_.stato().registro) f << ' ' << id;
-    f << "\n" << (nido_ ? 1 : 0);
-    if (nido_) {                                     // la spedizione si salva come elenco di mosse, e si rigioca al caricamento
-      f << ' ' << nido_->tempo() << ' ' << nido_->mosse().size();
-      for (const auto& m : nido_->mosse()) f << ' ' << m.tempo << ' ' << m.tipo << ' ' << m.dato;
-    }
-    const bool in_fuga = fuga_ && !libera_;          // la corsa con Ice dura dieci secondi e non si salva a metà
-    f << '\n' << in_fuga;
-    if (in_fuga) {
-      f << ' ' << fuga_->registro().size();
-      for (const int d : fuga_->registro()) f << ' ' << d;
-    }
-    const int in_duello = duello_ && !libera_ && ritmo_ >= 0 ? da_bob() ? 2 : 1 : 0;      // 2: con Billy Bob
-    f << '\n' << in_duello;
-    if (in_duello) {
-      f << ' ' << ritmo_ << ' ' << resta_ << ' ' << duello_->registro().size();
-      for (const int m : duello_->registro()) f << ' ' << m;
-    }
-    const bool in_fuoco = capitolo_ == 2 && !libera_;
-    f << '\n' << (in_fuoco ? sala_ + 2 : 0);              // 1 casa del Doc, da 2 le stanze del paese
-    if (in_fuoco) {
-      f << ' ' << quaderno_ << ' ' << tempo_reale_ << ' ' << iniziato_ << ' ' << burst_ << ' ' << fuoco_->stato().tempo << ' ' << fuoco_->registro().size();
-      for (const Ordine& o : fuoco_->registro()) f << ' ' << o.tempo << ' ' << o.tipo << ' ' << o.a << ' ' << o.b;
-    }
-    const bool in_volo = tappa_ == 1 && !libera_;
-    f << '\n' << in_volo;
-    if (in_volo) {
-      f << ' ' << cloche_ << ' ' << voto_foto_ << ' ' << volo_->registro().size();
-      for (const int v : volo_->registro()) f << ' ' << v;
-    }
-    const bool in_fronte = schiera_ == 1 && !libera_ && !fronte_->stato().esito;
-    f << '\n' << in_fronte;
-    if (in_fronte) {
-      f << ' ' << a_tempo_ << ' ' << fronte_->registro().size();
-      for (const int o : fronte_->registro()) f << ' ' << o;
-    }
-    const bool in_corsa = rientro_ == 1 && !libera_ && !soccorso_->stato().esito;
-    f << '\n' << in_corsa;
-    if (in_corsa) {
-      f << ' ' << a_tempo_ << ' ' << soccorso_->registro().size();
-      for (const int o : soccorso_->registro()) f << ' ' << o;
-    }
-    f << '\n';
-    if (!f.flush()) return false;
-  }
-  std::error_code e;
-  std::filesystem::rename(nuovo, file, e);
-  return !e;
-}
-
-bool Gioco::carica_da(const std::string& file) {
-  std::ifstream f(file);
-  std::string firma;
-  int versione = 0;
-  std::uint32_t seme = 0;
-  std::size_t quante = 0;
-  unsigned episodi = 0;                              // fino alla versione 2 l'ospedale non c'era: quelle partite proseguono senza
-  if (!(f >> firma >> versione >> seme) || firma != "segnale57" || versione < 1 || versione > 13) return false;
-  if (versione >= 3 && !(f >> episodi)) return false;
-  constexpr std::array<unsigned, 15> PUBBLICATI{0, 1, 3, 7, 15, 31, 63, 127, 1023, 16383, 131071, 1048575, 8388607, 16777215, TUTTI};      // gli episodi di ogni versione uscita: una partita prosegue con i suoi
-  if (std::find(PUBBLICATI.begin(), PUBBLICATI.end(), episodi) == PUBBLICATI.end() || !(f >> quante) || quante > 5000) return false;
-  std::vector<int> r(quante);
-  for (int& id : r) if (!(f >> id)) return false;
-  auto c = Campagna::riprendi(a_.orari(), seme, r, episodi);
-  if (!c) return false;
-  int nel_nido = 0, tempo = 0;
-  std::vector<Mossa> mosse;
-  if (versione >= 2) {
-    if (!(f >> nel_nido)) return false;
-    if (nel_nido) {
-      if (c->stato().fase != Fase::finale || !(f >> tempo >> quante) || quante > 200000) return false;
-      mosse.resize(quante);
-      for (auto& m : mosse) if (!(f >> m.tempo >> m.tipo >> m.dato)) return false;
-    }
-  }
-  std::optional<Fuga> fuga;
-  if (versione >= 3) {
-    int in_fuga = 0;
-    if (!(f >> in_fuga)) return false;
-    if (in_fuga) {
-      if (nel_nido || !c->ricoverato() || !(f >> quante) || quante > 100000) return false;
-      std::vector<int> passi(quante);
-      for (int& d : passi) if (!(f >> d)) return false;
-      if (!fuga.emplace(seme_fuga(*c)).ripeti(passi)) return false;
-    }
-  }
-  std::optional<Lame> duello;
-  int in_duello = 0, ritmo = -1, resta = 0;
-  if (versione >= 4) {
-    if (!(f >> in_duello)) return false;
-    if (in_duello) {
-      if (const auto b = c->mosse_nettuno(); nel_nido || fuga || in_duello < 0 || in_duello > 2 || !(in_duello == 2 ? noto(b, BOB_VINTO) : c->duello()) || !(f >> ritmo >> resta >> quante) || ritmo < 0 || ritmo > 2 || resta < 0 || resta > 70 || quante > 18) return false;
-      std::vector<int> m(quante);
-      for (int& k : m) if (!(f >> k)) return false;
-      if (!duello.emplace(seme, in_duello == 1).ripeti(m)) return false;
-    }
-  }
-  std::optional<Incendio> fuoco;
-  int in_fuoco = 0;
-  std::array<int, 4> come{};                         // quaderno, tempo reale, iniziato, passi al fine turno
-  if (versione >= 5) {
-    if (!(f >> in_fuoco)) return false;
-    if (in_fuoco) {
-      if (nel_nido || fuga || duello || in_fuoco > 4) return false;
-      const Rogo* a = in_fuoco > 1 && versione > 10 ? c->rogo() : nullptr;
-      const auto g = c->gesti();
-      if (in_fuoco == 1 ? !c->incendio() : !a || a->sala != in_fuoco - 2 || std::find(g.begin(), g.end(), ROGO_SPENTO) == g.end()) return false;
-      for (int& k : come) if (!(f >> k) || k < 0 || k > Incendio::TURNO) return false;
-      if (!(f >> tempo >> quante) || tempo < 0 || tempo > 1000000 || quante > 100000) return false;
-      std::vector<Ordine> o(quante);
-      for (Ordine& k : o) if (!(f >> k.tempo >> k.tipo >> k.a >> k.b)) return false;
-      if (a) fuoco.emplace((seme + 37u * static_cast<std::uint32_t>(a->giorno) + static_cast<std::uint32_t>(sale()[static_cast<std::size_t>(a->sala)].luogo)) % 1000000u, a->livello, a->sala + 1, a->isolata);
-      else fuoco.emplace(seme, come[0] ? 4 : 2);
-      if (!fuoco->ripeti(o, tempo)) return false;
-    }
-  }
-  std::optional<Volo> volo;
-  int in_volo = 0, cloche = 0, voto = 0;
-  if (versione >= 6) {
-    if (!(f >> in_volo)) return false;
-    if (in_volo) {
-      if (nel_nido || fuga || duello || fuoco || !c->volo() || !(f >> cloche >> voto >> quante) || voto < 0 || voto > 3 || quante > 1000) return false;
-      std::vector<int> v(quante);
-      for (int& k : v) if (!(f >> k)) return false;
-      if (!volo.emplace(a_.terra(), seme, c->stato().atto()).ripeti(v) || volo->stato().esito) return false;
-    }
-  }
-  std::vector<int> ordini;
-  int in_fronte = 0, a_tempo = 0;
-  if (versione >= 7) {
-    if (!(f >> in_fronte)) return false;
-    if (in_fronte) {
-      if (nel_nido || fuga || duello || fuoco || volo || !c->convoglio() || !(f >> a_tempo >> quante) || quante > Fronte::TURNI) return false;
-      ordini.resize(quante);
-      for (int& o : ordini) if (!(f >> o)) return false;
-    }
-  }
-  std::vector<int> passi_corsa;
-  int in_corsa = 0;
-  if (versione >= 8) {
-    if (!(f >> in_corsa)) return false;
-    if (in_corsa) {
-      if (nel_nido || fuga || duello || fuoco || volo || in_fronte || !c->soccorso() || !(f >> a_tempo >> quante) || quante > static_cast<std::size_t>(Soccorso::PASSI)) return false;
-      passi_corsa.resize(quante);
-      for (int& o : passi_corsa) if (!(f >> o)) return false;
-    }
-  }
-  // chi ricarica la stessa pellicola torna indietro, non la abbandona
-  const auto& qui = c_.stato().registro;
-  const auto uguali = std::min(qui.size(), r.size());
-  const bool stessa = seme == c_.stato().seme && episodi == c_.episodi() && std::equal(r.begin(), r.begin() + static_cast<std::ptrdiff_t>(uguali), qui.begin());
-  std::swap(c_, *c);
-  std::optional<Soccorso> soccorso;
-  if (in_corsa) {
-    soccorso.emplace(chiamata());
-    if (!soccorso->ripeti(passi_corsa) || soccorso->stato().esito) { std::swap(c_, *c); return false; }
-  }
-  std::optional<Fronte> fronte;
-  if (in_fronte) {
-    fronte.emplace(battaglia());
-    if (!fronte->ripeti(ordini) || fronte->stato().esito) { std::swap(c_, *c); return false; }
-  }
-  std::optional<Discesa> nido;
-  if (nel_nido) {
-    nido.emplace(spedizione());
-    if (!nido->ripeti(mosse, tempo) || nido->stato().esito) { std::swap(c_, *c); return false; }
-  }
-  if (!stessa) { std::swap(c_, *c); archivia(); std::swap(c_, *c); }
-  nido_ = std::move(nido);
-  fuga_ = std::move(fuga); sfida_.reset(); libera_ = false; corsia_.riparti();
-  duello_ = std::move(duello); azione_.reset(); ultimo_.reset(); ritmo_ = ritmo; resta_ = resta; rivale_ = in_duello == 2 ? 2 : 3; fine_ = 0; foglietto_ = -1; seguito_nettuno_ = 0;
-  if (duello_) { arena_.riparti(in_duello == 2 ? Rivale::billy : Rivale::ice, in_duello == 2); arena_.passo(*duello_, azione_, false); }
-  fuoco_.reset(); capitolo_ = -1; sala_ = -1; stanza_.arreda(0, 28);
-  volo_.reset(); tappa_ = -1; album_aperto_ = segue_ = false;
-  fronte_.reset(); schiera_ = -1;
-  if (fronte) {
-    schiera(a_tempo);
-    fronte_ = std::move(fronte);
-    campo_.riparti(fronte_->stato());
-  }
-  soccorso_.reset(); rientro_ = -1;
-  if (soccorso) {
-    parti_ritorno(a_tempo);
-    soccorso_ = std::move(soccorso);
-    pista_.riparti(*soccorso_);
-  }
-  if (volo) {
-    quota_ = 1; ora_volo_ = Valle::giorno;
-    decolla(seme, c_.stato().atto());
-    volo_ = std::move(volo);
-    cloche_ = cloche;
-    const int q = volo_->stato().posto, b = volo_->stato().bersaglio;
-    aereo_.x = Valle::centro_x(q); aereo_.y = Valle::centro_y(q); aereo_.aria = 1; aereo_prima_ = aereo_;
-    if (volo_->stato().foto) { voto_foto_ = std::max(1, voto); polaroid_ = valle_.scatta(*volo_, Valle::centro_x(b), Valle::centro_y(b), aereo_); }
-  }
-  if (fuoco) {
-    accendi(fuoco->seme(), fuoco->focolai(), fuoco->stanza(), c_.rogo() && c_.rogo()->isolata);
-    fuoco_ = std::move(fuoco); sala_ = in_fuoco - 2;
-    quaderno_ = come[0]; tempo_reale_ = come[1]; iniziato_ = come[2]; burst_ = come[3]; mira_libera_ = false; scosse_viste_ = fuoco_->stato().scosse;
-    for (int i = 0; i < 40; ++i) stanza_.passo(&*fuoco_, gx_, gy_ - Incendio::BOCCA);       // il fuoco riprende corpo
-  }
-  tenuti_.clear(); carta_ = false; pausa_ = nel_nido || in_duello || (fuoco_ && !fuoco_->stato().esito) || volo_ || fronte_ || soccorso_;      // si riprende con calma
-  if (nido_) { formicaio_.riparti(); formicaio_.copre(c_.stato().gallerie[c_.stato().seme % 4], c_.stato().gallerie[static_cast<std::size_t>(4 + c_.stato().seme / 4 % 2)]); formicaio_.passo(*nido_); passi_meta_ = static_cast<int>(strada(nido_->grotta(), nido_->stato().pos, nido_->meta()).size()); }
-  interno_.congeda(); viale_.ferma();
-  mira_ = false; scelta_ = 0; visti_ = c_.stato().eventi.size(); apri_valle(); vista_ = Vista::scena;
-  return true;
-}
-
-// Ogni ricovero ha i suoi turni di ronda; quello del quarto giorno resta quello di sempre
-std::uint32_t Gioco::seme_fuga(const Campagna& c) { return c.stato().seme + (c.stato().giorno == 3 ? 0u : static_cast<std::uint32_t>(c.stato().giorno) * 101u); }
 
 // ---- Racconto ------------------------------------------------------------------------------------------------------
 
@@ -381,7 +166,7 @@ Gioco::Voce Gioco::voce(int id) {
     case REGISTRA: v.nome = x("bobina." + n(c_.bobina()) + ".a"); v.nota = T("Nastro +1, il raid fra due giorni +1", "Tape +1, raid in two days +1"); break;
     case CONTIENI: v.nome = x("bobina." + n(c_.bobina()) + ".b"); v.nota = T("Il raid fra due giorni −1", "Raid in two days −1"); break;
     case RESTA: v.nome = T("Resta a letto", "Stay in bed"); v.nota = T("Perdi il turno del mattino e riprendi alle 15", "Lose the morning shift and resume at 15:00"); break;
-    case EVASO: v.nome = T("Cerca il pass", "Find the pass"); v.nota = T("Fuga a turni su due piani. Due fermi costano la mattina. Il kit facoltativo ripara 1 punto", "Turn-based escape over two floors. Two stops cost the morning. An optional kit repairs 1 point"); v.tinta = AMBRA; v.fai = [this] { entra_reparto(false); }; break;
+    case EVASO: v.nome = T("Cerca il pass", "Find the pass"); v.nota = T("Fuga a turni su due piani. Due fermi costano la mattina. Il kit facoltativo ripara 1 punto", "Turn-based escape over two floors. Two stops cost the morning. An optional kit repairs 1 point"); v.tinta = AMBRA; v.fai = [this] { ospedale_->entra(false); }; break;
     case SOCCORSO_RIUSCITO: {
       const Breccia& b = *c_.incursione();
       v.nome = T("Soccorri ", "Rescue ") + nome_di(b.chi); v.tinta = ROSSO; v.fai = [this] { entra_ritorno(false); };
@@ -418,10 +203,11 @@ std::vector<Gioco::Voce> Gioco::voci() {
   if (vista_ == Vista::menu) {
     const auto metti = [&](const char* it, const char* en, std::function<void()> f) { v.push_back({T(it, en), "", std::move(f), CREMA}); };
     metti("Riprendi", "Resume", [this] { vista_ = Vista::scena; });
-    metti("Nuova pellicola", "New reel", [this] { nuova(c_.stato().seme * 1664525u + 1013904223u + static_cast<std::uint32_t>(mx_ * 541 + my_)); });
-    metti("Rigioca questa pellicola", "Replay this reel", [this] { nuova(c_.stato().seme); });
+    metti("Nuova pellicola", "New reel", [this] { chiedi_nuova(c_.stato().seme * 1664525u + 1013904223u + static_cast<std::uint32_t>(mx_ * 541 + my_)); });
+    metti("Rigioca questa pellicola", "Replay this reel", [this] { chiedi_nuova(c_.stato().seme); });
     metti("Salva", "Save", [this] { avvisa(salva() ? T("Partita salvata", "Game saved") : T("Salvataggio non riuscito", "Could not save")); vista_ = Vista::scena; });
     metti("Carica", "Load", [this] { const bool si = carica(); vista_ = Vista::scena; avvisa(si ? T("Partita caricata", "Game loaded") : T("Nessuna partita valida", "No valid save")); });
+    if (!di_prima().empty()) metti("Partite di prima", "Earlier games", [this] { vista_ = Vista::prima; scelta_ = 0; });
     metti("Obiettivi", "Achievements", [this] { apri_pagina(Vista::medaglie); });
     metti("Annali e statistiche", "Records and statistics", [this] { apri_pagina(Vista::annali); });
     metti("Musica e suoni", "Music and sound", [this] { apri_pagina(Vista::musica); });
@@ -433,8 +219,18 @@ std::vector<Gioco::Voce> Gioco::voci() {
     metti("Esci dal gioco", "Quit game", [this] { finito_ = true; });
     return v;
   }
+  if (vista_ == Vista::conferma) {                               // la prima voce, quella già scelta, non cambia niente
+    v.push_back({T("Torna alla partita", "Back to the game"), "", [this] { vista_ = Vista::scena; }, CREMA});
+    v.push_back({(seme_nuovo_ % 1000000 == c_.stato().seme ? T("Sì, rigioca da capo", "Yes, replay from the start") : T("Sì, pellicola nuova", "Yes, new reel")), "", [this] { ricomincia(seme_nuovo_); }, AMBRA});
+    return v;
+  }
+  if (vista_ == Vista::prima) {
+    for (const Prima& q : di_prima()) v.push_back({T("Pellicola #", "Reel #") + n(q.seme) + T(" · giorno ", " · day ") + n(q.giorno + 1) + " · " + n(q.scelte) + T(" scelte", " choices"), "", [this, k = q.posto] { riprendi_prima(k); }, CREMA});
+    v.push_back({T("Indietro", "Back"), "", [this] { vista_ = Vista::menu; scelta_ = 0; }, CREMA});
+    return v;
+  }
   if (vista_ == Vista::prove) {
-    v.push_back({T("Turno di notte · la fuga dal Melville", "Night Shift · escape from Melville"), "", [this] { entra_reparto(true); }, CREMA});
+    v.push_back({T("Turno di notte · la fuga dal Melville", "Night Shift · escape from Melville"), "", [this] { ospedale_->entra(true); }, CREMA});
     v.push_back({T("Polvere e cromo · sei sfide con Ice", "Dust and Chrome · six duels with Ice"), "", [this] { entra_sfida(true); }, CREMA});
     v.push_back({T("Lame al drive-in · quattro rivali", "Drive-in Blades · four rivals"), "", [this] { entra_duello(true, 0); }, CREMA});
     v.push_back({T("Stanze in fiamme · sei allarmi", "Burning rooms · six alarms"), "", [this] { entra_incendio(true); }, CREMA});
@@ -453,8 +249,8 @@ std::vector<Gioco::Voce> Gioco::voci() {
   if (c_.stato().visita) return voci_casa();
   if (c_.stato().notte) return voci_notte();
   if (c_.stato().fase == Fase::conclusa) {
-    v.push_back({T("Nuova pellicola", "New reel"), "", [this] { nuova(c_.stato().seme * 1664525u + 1013904223u); }, AMBRA});
-    v.push_back({T("Rigioca", "Replay") + std::string(" #") + n(c_.stato().seme), "", [this] { nuova(c_.stato().seme); }, CREMA});
+    v.push_back({T("Nuova pellicola", "New reel"), "", [this] { ricomincia(c_.stato().seme * 1664525u + 1013904223u); }, AMBRA});
+    v.push_back({T("Rigioca", "Replay") + std::string(" #") + n(c_.stato().seme), "", [this] { ricomincia(c_.stato().seme); }, CREMA});
     if (c_.episodi() & VALLE) v.push_back({T("Registro della valle", "Valley logbook"), "", [this] { da_registro_ = Vista::scena; vista_ = Vista::registro; }, CREMA});
     if (c_.episodi() & PAESE) v.push_back({c_.episodi() & EREDITA ? T("Che ne è stato di loro", "What became of them") : T("Gente del paese", "Townsfolk"), "", [this] { apri_paese(Scheda::gente); }, CREMA});
     return v;
@@ -467,6 +263,12 @@ std::vector<Gioco::Voce> Gioco::voci() {
     else if (c_.interruzione()) v.push_back({T("Spegni la radio", "Switch off the radio"), T("Nessun nastro, il raid resta com’è", "No tape, the raid stays as it is"), [this] { scegli(SPEGNI); }, SPENTO});
   }
   return v;
+}
+
+void Gioco::chiedi_nuova(std::uint32_t seme) {
+  seme_nuovo_ = seme;
+  if (!avviata()) { ricomincia(seme); return; }
+  vista_ = Vista::conferma; scelta_ = 0;
 }
 
 bool Gioco::apri(int id) {
@@ -520,15 +322,7 @@ void Gioco::muovi(int px, int py) {
 // Un numero diverso per ogni schermata: il minigioco aperto, e la sua fase; altrimenti la pagina e la serata
 int Gioco::schermata() const {
   if (foglio_ != Foglio::nessuno) return 5000 + static_cast<int>(foglio_) * 10 + regola_pagina_;
-  if (nido_) return 100;
-  if (fuga_) return 200;
-  if (sfida_) return 300;
-  if (duello_) return 400;
-  if (foglietto_ >= 0) return 900;
-  if (capitolo_ >= 0) return 500 + capitolo_;
-  if (tappa_ >= 0) return 600 + tappa_;
-  if (schiera_ >= 0) return 700 + schiera_;
-  if (rientro_ >= 0) return 800 + rientro_;
+  if (const auto* s = davanti()) return s->numero();
   return 1000 + static_cast<int>(vista_) * 8 + (in_visita() ? 1 : 0) + (in_notte() ? 2 : 0) + (mira_ ? 4 : 0);
 }
 
@@ -537,13 +331,7 @@ void Gioco::clic(int px, int py) {
   if (schermata() != zone_di_ || pausa_ != zone_in_pausa_) zone_.clear();        // la schermata è cambiata e il quadro nuovo non c'è ancora
   for (auto z = zone_.rbegin(); z != zone_.rend(); ++z) if (px >= z->x && py >= z->y && px < z->x + z->w && py < z->y + z->h) { const auto f = z->fai; f(); return; }
   if (foglio_ != Foglio::nessuno) return;
-  if (nido_) clic_nido(px, py);
-  else if (fuga_) clic_reparto(px, py);
-  else if (capitolo_ >= 0) clic_incendio(px, py);
-  else if (tappa_ >= 0) clic_volo(px, py);
-  else if (schiera_ >= 0) clic_fronte(px, py);
-  else if (rientro_ >= 0) clic_ritorno(px, py);
-  else if (sfida_ || duello_ || foglietto_ >= 0) return;
+  if (auto* s = davanti()) s->clic(px, py);
   else if (mira_) spara(px, py);
   else if (c_.in_valle() && vista_ == Vista::mappa) clic_valle(px, py);
 }
@@ -555,15 +343,7 @@ void Gioco::premi(Tasto k) {
   if (foglio_ != Foglio::nessuno) { premi_foglio(k); return; }
   if (k == Tasto::impostazioni) { apri_impostazioni(); return; }
   if (k == Tasto::mod) { apri_mod(); return; }
-  if (nido_) { premi_nido(k); return; }
-  if (fuga_) { premi_reparto(k); return; }
-  if (sfida_) { premi_sfida(k); return; }
-  if (duello_) { premi_duello(k); return; }
-  if (foglietto_ >= 0) { premi_nettuno(k); return; }
-  if (capitolo_ >= 0) { premi_incendio(k); return; }
-  if (tappa_ >= 0) { premi_volo(k); return; }
-  if (schiera_ >= 0) { premi_fronte(k); return; }
-  if (rientro_ >= 0) { premi_ritorno(k); return; }
+  if (auto* s = davanti()) { s->premi(k); return; }
   if (vista_ == Vista::musica && k != Tasto::lingua) { premi_musica(k); return; }
   if (vista_ == Vista::annali && k != Tasto::lingua) { premi_annali(k); return; }
   if (vista_ == Vista::medaglie && k != Tasto::lingua) { premi_medaglie(k); return; }
@@ -587,8 +367,8 @@ void Gioco::premi(Tasto k) {
   if (vista_ == Vista::paese && (k != Tasto::taccuino || (scheda_ == Scheda::gente && (c_.episodi() & PISTE))) && k != Tasto::aiuto && k != Tasto::lingua && k != Tasto::salva && k != Tasto::carica) { premi_paese(k); return; }
   if (vista_ == Vista::elmer && k == Tasto::esc) { vista_ = Vista::mappa; scelta_ = 0; return; }
   if (c_.in_valle() && vista_ == Vista::mappa && k != Tasto::taccuino && k != Tasto::aiuto && k != Tasto::lingua && k != Tasto::salva && k != Tasto::carica) { premi_valle(k); return; }
-  if (k == Tasto::pausa && vista_ != Vista::menu && vista_ != Vista::prove && (c_.episodi() & PAESE)) { apri_paese(Scheda::gente); return; }
-  if ((k == Tasto::radio || k == Tasto::colonia || k == Tasto::segnale) && vista_ != Vista::menu && vista_ != Vista::prove && (c_.episodi() & VALLE)) {
+  if (k == Tasto::pausa && !nei_menu() && (c_.episodi() & PAESE)) { apri_paese(Scheda::gente); return; }
+  if ((k == Tasto::radio || k == Tasto::colonia || k == Tasto::segnale) && !nei_menu() && (c_.episodi() & VALLE)) {
     if (k == Tasto::radio) apri_radio();
     else if (k == Tasto::colonia && c_.in_valle() && c_.colonna()) { apri_valle(); pagina_ = Pagina::colonia; }
     else if (k == Tasto::segnale) { da_registro_ = vista_ == Vista::registro ? da_registro_ : vista_; vista_ = Vista::registro; }
@@ -631,20 +411,17 @@ void Gioco::battuta() {
   if (avviso_t_) --avviso_t_;
   sorveglia();
   salva_da_solo();
+  if (non_scrive_ != detto_disco_) {                              // una volta sola, finché non torna a riuscire
+    detto_disco_ = non_scrive_;
+    if (non_scrive_) avvisa(T("Non riesco a scrivere sul disco: quello che fai non si sta salvando", "Can’t write to the disk: your progress is not being saved"));
+  }
   passo_musica();
 }
 
 void Gioco::avanza() {
   if (foglio_ != Foglio::nessuno) return;
   if (imp_.percento() < 100 && a_orologio()) if (const auto q = prova_in_corso(); q && !q->second) lenta_ = true;
-  if (nido_) { passo_nido(); return; }
-  if (fuga_) { corsia_.passo(); return; }
-  if (sfida_) { passo_sfida(); return; }
-  if (duello_) { passo_duello(); return; }
-  if (capitolo_ >= 0) { passo_incendio(); return; }
-  if (tappa_ >= 0) { passo_volo(); return; }
-  if (schiera_ >= 0) { passo_fronte(); return; }
-  if (rientro_ >= 0) { passo_ritorno(); return; }
+  if (auto* s = davanti(); s && s->avanza()) return;
   ++battito_;
   if (c_.stato().visita) { if (vista_ == Vista::mappa || vista_ == Vista::paese) vista_ = Vista::scena; prepara_casa(); interno_.passo(); }
   if (c_.stato().notte) { if (vista_ == Vista::mappa || vista_ == Vista::paese) vista_ = Vista::scena; viale_.passo(); }
@@ -664,6 +441,7 @@ void Gioco::bottone(Tela& t, int px, int py, int w, int h, const Voce& v, int i,
   const int ty = py + (h - c.h()) / 2;
   int tx = px + 8;
   if (numero) { if (i < 9) c.scrivi(t, tx, ty, n(i + 1), vivo ? AMBRA : SPENTO); tx += 16; }
+  if (Testi::severo && tx + c.misura(v.nome) > px + w - 2) throw std::runtime_error("non sta nel pulsante: " + v.nome);
   c.scrivi(t, tx, ty, v.nome, vivo ? static_cast<Colore>(BIANCO) : v.tinta);
   zone_.push_back({px, py, w, h, v.fai, i});
 }
@@ -965,10 +743,16 @@ void Gioco::vista_aiuto(Tela& t) {
 void Gioco::vista_menu(Tela& t) {
   scena_.velo(t, 0, ALTO);
   const auto v = voci();
-  constexpr int W = 340, X = (LARGO - W) / 2;
+  constexpr int LARGA = 460, FOGLIO = (LARGO - LARGA) / 2;
+  const int W = vista_ == Vista::prima ? LARGA : 340, X = (LARGO - W) / 2;      // pellicola, giorno e scelte vogliono più posto
   grande_.al_centro(t, LARGO / 2, 60, "SEGNALE 57", AMBRA);
   medio_.al_centro(t, LARGO / 2, 92, T("Tributo non ufficiale a It Came from the Desert", "An unofficial tribute to It Came from the Desert"), SPENTO);
-  for (int i = 0; i < static_cast<int>(v.size()); ++i) bottone(t, X, 116 + i * (v.size() > 11 ? 30 : 36), W, v.size() > 11 ? 26 : 30, v[static_cast<std::size_t>(i)], i, true);
+  int y = 116;
+  const auto spiega = [&](const char* it, const char* en) { y = medio_.paragrafo(t, FOGLIO, 136, LARGA, T(it, en), CREMA, 4) + 20; };
+  if (vista_ == Vista::conferma) spiega("La partita che stai giocando si mette da parte. La ritrovi nel menu, alla voce «Partite di prima»: ci stanno le ultime tre.", "The game you are playing will be set aside. You can find it in the menu under “Earlier games”, which keeps the last three.");
+  if (vista_ == Vista::prima) spiega("Partite lasciate per cominciarne un’altra. Se ne riprendi una, quella di adesso prende il suo posto.", "Games left behind to start another. If you resume one, the current game takes its place.");
+  const int passo = v.size() > 14 ? 28 : v.size() > 11 ? 30 : 36;       // con le partite di prima il menu arriva a quindici voci
+  for (int i = 0; i < static_cast<int>(v.size()); ++i) bottone(t, X, y + i * passo, W, passo == 36 ? 30 : passo - 4, v[static_cast<std::size_t>(i)], i, true);
 }
 
 void Gioco::vista_fine(Tela& t) {
@@ -1026,8 +810,10 @@ void Gioco::vista_fine(Tela& t) {
   y += (posti + 1) / 2 * 74;
   medio_.scrivi(t, X, ALTO - 84, T("Notti senza danni: ", "Nights without damage: ") + n(s.notti_salve) + "/15    " + T("Nastri: ", "Tapes: ") + n(c_.nastri()) + "/3    " + T("Pellicola: ", "Reel: ") + n(s.seme) + (s.contea.partito ? T("    Luoghi: ", "    Sites: ") + n(static_cast<long>(s.contea.visti.size())) + T("/36    Emergenze: ", "/36    Emergencies: ") + n(s.contea.aiuti) : ""), SPENTO);
   const auto v = voci();
-  const int passo = v.size() > 3 ? 196 : 260;
-  for (int i = 0; i < static_cast<int>(v.size()); ++i) bottone(t, X + i * passo, ALTO - 62, passo - 12, 30, v[static_cast<std::size_t>(i)], i, true);
+  int scritte = 0;                                     // ogni pulsante è largo quanto chiede la sua scritta; quattro riempiono la riga
+  for (const Voce& q : v) scritte += medio_.misura(q.nome);
+  const int quanti = static_cast<int>(v.size()), agio = std::min(120, (W + 12 - scritte) / std::max(1, quanti) - 12);
+  for (int i = 0, px = X; i < quanti; ++i) { const Voce& q = v[static_cast<std::size_t>(i)]; const int w = medio_.misura(q.nome) + agio; bottone(t, px, ALTO - 62, w, 30, q, i, true); px += w + 12; }
 }
 
 void Gioco::disegna(Tela& t, Tavolozza& p, float frazione) {
@@ -1039,15 +825,7 @@ void Gioco::disegna(Tela& t, Tavolozza& p, float frazione) {
   if (foglio_ == Foglio::regole) vista_regole(t);
   else if (foglio_ == Foglio::mod) vista_mod(t);
   else if (foglio_ == Foglio::studio) vista_studio(t, p);
-  else if (nido_) disegna_nido(t, p, frazione);
-  else if (fuga_) disegna_reparto(t, p, frazione);
-  else if (sfida_) disegna_sfida(t, p, frazione);
-  else if (duello_) disegna_duello(t, p);
-  else if (foglietto_ >= 0) disegna_nettuno(t);
-  else if (capitolo_ >= 0) disegna_incendio(t, p);
-  else if (tappa_ >= 0) disegna_volo(t, p, frazione);
-  else if (schiera_ >= 0) disegna_fronte(t, p);
-  else if (rientro_ >= 0) disegna_ritorno(t, p, frazione);
+  else if (auto* s = davanti()) s->disegna(t, p, frazione);
   else switch (vista_) {
     case Vista::mappa: if (c_.in_valle()) vista_valle(t); else vista_mappa(t); break;
     case Vista::registro: vista_registro(t); break;
@@ -1060,7 +838,7 @@ void Gioco::disegna(Tela& t, Tavolozza& p, float frazione) {
     case Vista::elmer: scena_.disegna(t, q); vista_elmer(t); break;
     case Vista::taccuino: vista_taccuino(t); break;
     case Vista::aiuto: vista_aiuto(t); break;
-    case Vista::scena: case Vista::menu: case Vista::prove:
+    case Vista::scena: case Vista::menu: case Vista::prove: case Vista::conferma: case Vista::prima:
       if (vista_ == Vista::scena && c_.stato().visita) { disegna_casa(t, p); break; }
       if (vista_ == Vista::scena && c_.stato().notte) { disegna_notte(t, p); break; }
       scena_.disegna(t, q);
@@ -1086,8 +864,11 @@ void Gioco::disegna(Tela& t, Tavolozza& p, float frazione) {
   annuncio(t, p);
   if (quadri_ && opzione(Impostazioni::contaquadri)) { const std::string s = n(quadri_); t.rettangolo(LARGO - 36, ALTO - 16, 36, 16, BUIO); piccolo_.a_destra(t, LARGO - 4, ALTO - 15, s, quadri_ < 25 ? ROSSO : VERDE); }
   if (avviso_t_) {
-    const int w = std::min(LARGO, medio_.misura(avviso_) + 32);
-    t.rettangolo((LARGO - w) / 2, 250, w, 32, TASTO); t.cornice((LARGO - w) / 2, 250, w, 32, AMBRA);
-    medio_.al_centro(t, LARGO / 2, 258, avviso_, BIANCO);
+    const auto r = medio_.righe(avviso_, LARGO - 48);
+    int w = 0;
+    for (const auto& s : r) w = std::max(w, medio_.misura(s) + 32);
+    const int h = 14 + 18 * static_cast<int>(r.size()), y = 266 - h / 2;
+    t.rettangolo((LARGO - w) / 2, y, w, h, TASTO); t.cornice((LARGO - w) / 2, y, w, h, AMBRA);
+    for (std::size_t i = 0; i < r.size(); ++i) medio_.al_centro(t, LARGO / 2, y + 8 + 18 * static_cast<int>(i), r[i], BIANCO);
   }
 }

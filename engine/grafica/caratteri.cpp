@@ -37,11 +37,12 @@ Carattere::Carattere(const std::string& file) {
   const std::vector<std::uint8_t> b{std::istreambuf_iterator<char>(f), {}};
   std::size_t inizio = 0, quanti = 0;
   if (b.size() > 32 && b[0] == 0x72 && b[1] == 0xb5 && b[2] == 0x4a && b[3] == 0x86) {
-    const auto n = [&](std::size_t p) { return static_cast<std::size_t>(b[p] | b[p + 1] << 8 | b[p + 2] << 16); };
+    const auto n = [&](std::size_t p) { return static_cast<std::size_t>(b[p] | b[p + 1] << 8 | b[p + 2] << 16 | (b[p + 3] & 127) << 24); };
     inizio = n(8); quanti = n(16); passo_ = static_cast<int>(n(20)); h_ = static_cast<int>(n(24)); w_ = static_cast<int>(n(28));
   } else if (b.size() > 4 && b[0] == 0x36 && b[1] == 0x04) {                      // PSF1: sempre largo 8
     inizio = 4; quanti = b[2] & 1 ? 512 : 256; passo_ = h_ = b[3]; w_ = 8;
   } else throw std::runtime_error(file + ": manca o non è un carattere PSF");
+  if (w_ < 1 || w_ > 64 || h_ < 1 || h_ > 64 || passo_ != h_ * ((w_ + 7) / 8) || !quanti || quanti > 1u << 16) throw std::runtime_error(file + ": misure impossibili per un carattere PSF");      // scrivi() si fida di questi numeri
   const std::size_t tabella = inizio + quanti * static_cast<std::size_t>(passo_);
   if (tabella > b.size()) throw std::runtime_error(file + ": file troncato");
   bit_.assign(b.begin() + static_cast<std::ptrdiff_t>(inizio), b.begin() + static_cast<std::ptrdiff_t>(tabella));
@@ -75,6 +76,7 @@ int Carattere::scrivi(Tela& t, int x, int y, std::string_view grezzo, Colore c, 
   for (const char32_t u : utf8(s)) {
     auto i = dove_.find(u);
     if (i == dove_.end()) i = dove_.find(U'?');
+    if (i == dove_.end()) { x += w_; continue; }
     const std::uint8_t* g = bit_.data() + i->second * passo_;
     const int byte = passo_ / h_;
     for (int giro = ombra ? 0 : 1; giro < 2; ++giro)

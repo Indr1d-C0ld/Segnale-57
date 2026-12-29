@@ -2,8 +2,7 @@
 // Ognuno dei cinque ha il suo guaio, il suo modo di aiutare e la sua firma sul sedile, che resta fra una partita e l'altra.
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
+#include <sstream>
 
 #include "app/gioco.hpp"
 
@@ -88,25 +87,22 @@ void Gioco::segna_firme() {
   ++f.uscite; f.razzi += static_cast<int>(soccorso_->cronaca().lanci.size()); f.ferite += static_cast<int>(soccorso_->cronaca().ferite.size());
   if (s.esito == SOCCORSO_RIUSCITO) { ++f.salvi; f.illesi += s.salute == 3; if (!f.record || s.turno < f.record) f.record = s.turno; }
   if (file_.empty()) return;
-  const std::string nuovo = file_ + ".firme.nuovo";
-  {
-    std::ofstream o(nuovo);
-    o << "firme57 1\n";
-    for (const Firma& q : firme_) o << q.uscite << ' ' << q.salvi << ' ' << q.illesi << ' ' << q.record << ' ' << q.razzi << ' ' << q.ferite << '\n';
-    if (!o.flush()) return;
-  }
-  std::error_code e;
-  std::filesystem::rename(nuovo, file_ + ".firme", e);
+  std::ostringstream o;
+  o << "firme57 1\n";
+  for (const Firma& q : firme_) o << q.uscite << ' ' << q.salvi << ' ' << q.illesi << ' ' << q.record << ' ' << q.razzi << ' ' << q.ferite << '\n';
+  scrivi_resto(file_ + ".firme", o.str());
 }
 
 void Gioco::leggi_firme() {
-  if (file_.empty()) return;
-  std::ifstream f(file_ + ".firme");
-  std::string firma; int versione = 0;
-  if (!(f >> firma >> versione) || firma != "firme57" || versione != 1) return;
-  std::array<Firma, 5> lette;
-  for (Firma& q : lette) for (int* v : {&q.uscite, &q.salvi, &q.illesi, &q.record, &q.razzi, &q.ferite}) if (!(f >> *v) || *v < 0 || *v > 100000000) return;
-  firme_ = lette;
+  if (!file_.empty()) leggi_resto(file_ + ".firme", {"firme sul sedile", "seat signatures"}, [this](const std::string& s) {
+    std::istringstream f(s);
+    std::string firma; int versione = 0;
+    if (!(f >> firma >> versione) || firma != "firme57" || versione != 1) return false;
+    std::array<Firma, 5> lette;
+    for (Firma& q : lette) for (int* v : {&q.uscite, &q.salvi, &q.illesi, &q.record, &q.razzi, &q.ferite}) if (!(f >> *v) || *v < 0 || *v > 100000000) return false;
+    firme_ = lette;
+    return true;
+  });
 }
 
 // ---- La corsa ------------------------------------------------------------------------------------------------------

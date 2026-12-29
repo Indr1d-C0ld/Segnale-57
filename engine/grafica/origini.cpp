@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <bit>
 #include <fstream>
-#include <iterator>
 #include <stdexcept>
 
+#include "nucleo/disco.hpp"
 #include "nucleo/pacco.hpp"
 
 namespace fs = std::filesystem;
@@ -22,7 +22,15 @@ std::uint32_t le16(const Byte& b, U p) { if (p + 2 > b.size()) rovinato("archivi
 std::uint32_t le32(const Byte& b, U p) { return le16(b, p) | le16(b, p + 2) << 16; }
 void unisci(Byte& a, const Byte& b) { a.insert(a.end(), b.begin(), b.end()); }
 
-Byte leggi(const fs::path& p) { std::ifstream f(p, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
+Byte leggi(const fs::path& p) {
+  std::error_code e;
+  const auto n = fs::file_size(p, e);
+  Byte b(e ? 0 : n);
+  std::ifstream f(p, std::ios::binary);
+  f.read(reinterpret_cast<char*>(b.data()), static_cast<std::streamsize>(b.size()));
+  b.resize(static_cast<U>(std::max<std::streamsize>(0, f.gcount())));
+  return b;
+}
 
 // Le impronte dei tre dischi riconosciuti
 constexpr std::array<const char*, Originali::DISCHI> DISCHI_NOTI{"5197cba52b42d6736685a48cd2a86f7d663bcd073c56b123647aa5463b017e69", "c82c939c52708965b43ab944efe0d258010f4e5cf77bd838499dc9f171d224be", "8c41a158f49dda7465484342633afde8799c467534e2ca9fd0e26db822e74060"};
@@ -202,13 +210,20 @@ void archivio(const Byte& b, Byte& m) {
 
 Byte gonfi(const std::string& s) { return {s.begin(), s.end()}; }
 
-// I file dentro uno zip, dalla sua tabella in fondo
-std::vector<File> zip(const Byte& b) {
-  std::vector<File> v;
-  if (b.size() < 22) return v;
+std::string minuscolo(std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); return s; }
+
+// Un disco si riconosce dalla misura e un MIDI dal nome: tutto il resto non vale la pena di aprirlo
+bool serve(const std::string& nome, U largo) {
+  const std::string m = minuscolo(nome);
+  return largo == Originali::DISCO || m.ends_with(".zip") || (m.ends_with(".mid") && largo < 1u << 20);
+}
+
+// I file che servono dentro uno zip, dalla sua tabella in fondo: uno alla volta, finché non si finisce la misura
+template <class Fai> void zip(const Byte& b, U& resta, Fai fai) {
+  if (b.size() < 22) return;
   U f = b.size() - 22;
   while (f && le32(b, f) != 0x06054b50 && b.size() - f < 66000) --f;
-  if (le32(b, f) != 0x06054b50) return v;
+  if (le32(b, f) != 0x06054b50) return;
   U p = le32(b, f + 16);
   for (U n = le16(b, f + 10); n--;) {
     if (le32(b, p) != 0x02014b50) rovinato("archivio rovinato");
@@ -217,25 +232,19 @@ std::vector<File> zip(const Byte& b) {
     const std::string nome(b.begin() + static_cast<long>(p + 46), b.begin() + static_cast<long>(p + 46 + nomi));
     p += 46 + nomi + le16(b, p + 30) + le16(b, p + 32);
     const U da = q + 30 + le16(b, q + 26) + le16(b, q + 28);
-    if (largo > 1u << 26 || (modo && modo != 8) || nome.empty() || nome.back() == '/') continue;
+    if (largo > 1u << 26 || (modo && modo != 8) || nome.empty() || nome.back() == '/' || !serve(nome, largo)) continue;
     if (da > b.size() || stretto > b.size() - da) rovinato("archivio rovinato");
-    v.push_back({nome, modo ? gonfi(nucleo::sgonfia(std::string(b.begin() + static_cast<long>(da), b.begin() + static_cast<long>(da + stretto)), 0, stretto, largo)) : Byte(b.begin() + static_cast<long>(da), b.begin() + static_cast<long>(da + stretto))});
+    if (largo > resta || (!modo && stretto != largo)) rovinato("archivio troppo grande");
+    resta -= largo;
+    fai(nome, modo ? gonfi(nucleo::sgonfia(std::string(b.begin() + static_cast<long>(da), b.begin() + static_cast<long>(da + stretto)), 0, stretto, largo)) : Byte(b.begin() + static_cast<long>(da), b.begin() + static_cast<long>(da + stretto)));
   }
-  return v;
 }
-
-std::string minuscolo(std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); return s; }
 
 // Un intero a gruppi di sette bit
 U numero(const Byte& b, U& p) { U v = 0; for (int s = 0; s < 35; s += 7) { if (p >= b.size()) rovinato("ricetta rovinata"); const U c = b[p++]; v |= (c & 127) << s; if (c < 128) return v; } rovinato("ricetta rovinata"); }
 std::string parola(const Byte& b, U& p) { const U n = numero(b, p); if (n > b.size() - p) rovinato("ricetta rovinata"); std::string s(b.begin() + static_cast<long>(p), b.begin() + static_cast<long>(p + n)); p += n; return s; }
 
-void scrivi(const fs::path& p, const Byte& b) {
-  fs::path q = p;
-  q += ".nuovo";
-  { std::ofstream f(q, std::ios::binary); f.write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size())); if (!f.flush()) throw std::runtime_error("non riesco a scrivere " + p.string()); }
-  fs::rename(q, p);
-}
+void scrivi(const fs::path& p, const Byte& b) { if (!nucleo::scrivi_sicuro(p, {reinterpret_cast<const char*>(b.data()), b.size()})) throw std::runtime_error("non riesco a scrivere " + p.string()); }
 
 }  // namespace
 
@@ -277,9 +286,9 @@ std::string sha256(const std::uint8_t* d, std::size_t n) {
   return s;
 }
 
-void Originali::guarda(const std::string& nome, const Byte& b, int profondo) {
+void Originali::guarda(const std::string& nome, const Byte& b, int profondo, std::size_t& resta) {
   const std::string m = minuscolo(nome);
-  if (b.size() > 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4) { if (profondo < 3) for (const auto& f : zip(b)) guarda(f.nome, f.b, profondo + 1); return; }
+  if (b.size() > 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4) { if (profondo < 3) zip(b, resta, [&](const std::string& n, const Byte& q) { guarda(n, q, profondo + 1, resta); }); return; }
   if (b.size() == DISCO && b[0] == 'D' && b[1] == 'O' && b[2] == 'S') {
     const std::string h = sha256(b);
     for (U i = 0; i < DISCHI; ++i) if (h == DISCHI_NOTI[i]) { if (dischi_[i].empty()) { dischi_[i] = b; ++nuovi_; } return; }
@@ -294,12 +303,18 @@ int Originali::cerca(const fs::path& p) {
   const int prima = nuovi_;
   std::error_code e;
   int visti = 0;
+  std::size_t letti = MISURA_LETTA, aperti = MISURA_LETTA;                     // quanto resta da leggere dal disco e da decomprimere, in tutta la ricerca
   const auto uno = [&](const fs::path& f) {
     const auto n = fs::file_size(f, e);
     const auto u8 = f.filename().u8string();
     const std::string nome(u8.begin(), u8.end()), m = minuscolo(nome);
-    if (e || n < 4 || n > 1u << 28 || !(m.ends_with(".zip") || m.ends_with(".adf") || m.ends_with(".mid"))) return;
-    try { guarda(nome, leggi(f), 0); } catch (const std::exception&) { ++estranei_; }
+    if (e || n < 4 || n > MISURA_ZIP || !(m.ends_with(".zip") ? true : m.ends_with(".adf") ? n == DISCO : m.ends_with(".mid") && n < 1u << 20)) return;
+    if (n > letti) { ++saltati_; return; }
+    letti -= n;
+    const std::size_t tetto = std::min(MISURA_APERTA, aperti);
+    std::size_t resta = tetto;
+    try { guarda(nome, leggi(f), 0, resta); } catch (const std::exception&) { ++saltati_; }
+    aperti -= tetto - resta;
   };
   if (fs::is_directory(p, e)) { for (fs::recursive_directory_iterator i(p, fs::directory_options::skip_permission_denied, e), z; !e && i != z && ++visti < 20000; i.increment(e)) if (std::error_code q; i->is_regular_file(q)) uno(i->path()); }
   else uno(p);
@@ -373,5 +388,7 @@ void ricostruisci(const std::string& ricetta, const Originali& o, const fs::path
 }
 
 std::string impronta_ricetta(const std::string& ricetta) { return sha256(leggi(ricetta)); }
+
+std::string impronta_file(const fs::path& p) { std::error_code e; return fs::is_regular_file(p, e) ? sha256(leggi(p)) : ""; }
 
 }  // namespace grafica

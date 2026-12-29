@@ -1,7 +1,6 @@
 // La valle libera vista da Gioco: la carta su cui si viaggia a minuti, la radio di KBUG, la marcia della colonia, l'officina, Elmer e il registro.
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
+#include <sstream>
 
 #include "app/gioco.hpp"
 #include "app/luoghi.hpp"
@@ -27,26 +26,23 @@ bool noto_insegna(const std::vector<Carta::Icona>& v) { return std::find(v.begin
 // ---- Il passaporto: quello che si è visto e fatto in tutte le partite -------------------------------------------------
 
 void Gioco::leggi_passaporto() {
-  if (file_.empty()) return;
-  std::ifstream f(file_ + ".valle");
-  std::string firma; int versione = 0;
-  if (!(f >> firma >> versione) || firma != "valle57" || versione != 1) return;
-  Passaporto p;
-  for (auto* v : {p.visti.data(), p.lavori.data(), p.storie.data()}) for (int i = 0; i < LUOGHI; ++i) if (!(f >> v[i]) || v[i] < 0 || v[i] > 100000000) return;
-  passaporto_ = p;
+  if (!file_.empty()) leggi_resto(file_ + ".valle", {"passaporto della valle", "valley passport"}, [this](const std::string& s) {
+    std::istringstream f(s);
+    std::string firma; int versione = 0;
+    if (!(f >> firma >> versione) || firma != "valle57" || versione != 1) return false;
+    Passaporto p;
+    for (auto* v : {p.visti.data(), p.lavori.data(), p.storie.data()}) for (int i = 0; i < LUOGHI; ++i) if (!(f >> v[i]) || v[i] < 0 || v[i] > 100000000) return false;
+    passaporto_ = p;
+    return true;
+  });
 }
 
 void Gioco::scrivi_passaporto() const {
   if (file_.empty()) return;
-  const std::string nuovo = file_ + ".valle.nuovo";
-  {
-    std::ofstream f(nuovo);
-    f << "valle57 1\n";
-    for (const auto* v : {&passaporto_.visti, &passaporto_.lavori, &passaporto_.storie}) { for (const int k : *v) f << k << ' '; f << '\n'; }
-    if (!f.flush()) return;
-  }
-  std::error_code e;
-  std::filesystem::rename(nuovo, file_ + ".valle", e);
+  std::ostringstream f;
+  f << "valle57 1\n";
+  for (const auto* v : {&passaporto_.visti, &passaporto_.lavori, &passaporto_.storie}) { for (const int k : *v) f << k << ' '; f << '\n'; }
+  scrivi_resto(file_ + ".valle", f.str());
 }
 
 // ---- Muoversi --------------------------------------------------------------------------------------------------------

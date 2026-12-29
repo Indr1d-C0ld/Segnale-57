@@ -17,12 +17,6 @@ std::string n(long v) { return std::to_string(v); }
 std::size_t u(int i) { return static_cast<std::size_t>(i); }
 std::string oggi() { const std::time_t t = std::time(nullptr); std::array<char, 16> b{}; std::strftime(b.data(), b.size(), "%Y-%m-%d", std::localtime(&t)); return b.data(); }
 std::string durata(long secondi) { return secondi >= 3600 ? n(secondi / 3600) + " h " + n(secondi / 60 % 60) + " min" : secondi >= 60 ? n(secondi / 60) + " min" : n(secondi) + " s"; }
-// Prima il file nuovo per intero, poi il cambio di nome
-void scrivi_file(const std::string& nome, const std::string& testo) {
-  { std::ofstream f(nome + ".nuovo"); f << testo; if (!f.flush()) return; }
-  std::error_code e;
-  std::filesystem::rename(nome + ".nuovo", nome, e);
-}
 constexpr int REGOLE = 8, CELLA = 55, COLONNE = 11;
 // nella tavolozza delle icone, un tono chiaro di ogni metallo
 constexpr std::array<Colore, 4> GRADI{37, 45, 29, 53};
@@ -33,19 +27,23 @@ constexpr std::array<std::array<const char*, 2>, 4> NOMI_GRADI{{{"Bronzo", "Bron
 
 void Gioco::leggi_permanenti(const std::string& guida) {
   if (!file_.empty()) {
-    if (std::ifstream f(file_ + ".annali"); f) annali_.leggi_testo({std::istreambuf_iterator<char>(f), {}});
-    if (std::ifstream f(base_ + ".impostazioni"); f) imp_.leggi({std::istreambuf_iterator<char>(f), {}});
+    leggi_resto(file_ + ".annali", {"annali e obiettivi", "records and achievements"}, [this](const std::string& s) { return annali_.leggi_testo(s); });
+    leggi_resto(base_ + ".impostazioni", {"impostazioni", "settings"}, [this](const std::string& s) { return imp_.leggi(s); });
     t_.italiano = imp_.di(Impostazioni::lingua) == 0;
-    std::ifstream f(base_ + ".ascolto");
-    std::string firma; int versione = 0; Ascolto a;
-    if (f >> firma >> versione && firma == "ascolto57" && versione == 1) {
-      bool bene = true;
-      for (int& v : a.volumi) bene = bene && f >> v && v >= 0 && v <= 10;
-      if (bene && f >> a.versione >> a.modo && a.versione >= 0 && a.versione <= 1 && a.modo >= 0 && a.modo <= 2) ascolto_ = a;
-    }
+    leggi_resto(base_ + ".ascolto", {"volumi", "volumes"}, [this](const std::string& s) {
+      std::istringstream f(s);
+      std::string firma; int versione = 0; Ascolto a;
+      if (!(f >> firma >> versione) || firma != "ascolto57" || versione != 1) return false;
+      for (int& v : a.volumi) if (!(f >> v) || v < 0 || v > 10) return false;
+      if (!(f >> a.versione >> a.modo) || a.versione < 0 || a.versione > 1 || a.modo < 0 || a.modo > 2) return false;
+      ascolto_ = a;
+      return true;
+    });
   }
   ++annali_.avvii;
+  if (std::error_code e; !file_.empty() && std::filesystem::remove(file_ + ".interrotta", e)) avvisa(T("L’ultima volta il gioco si è interrotto: la partita è nel menu, fra le partite di prima", "The game stopped last time: your game is in the menu, among the earlier ones"));
   if (!mod_.prudenza().empty()) avvisa(T("L’ultima volta il gioco si è fermato con le mod accese: ora sono tutte spente (", "Last time the game stopped with mods on: they are all off now (") + mod_.prudenza() + ")");
+  avvisa_rovinati();                                             // per ultimo: conta più degli altri avvisi
   std::ifstream g(guida);
   for (std::string r; std::getline(g, r);) {
     std::array<std::string, 3> c; std::istringstream q(r);
@@ -58,16 +56,10 @@ void Gioco::scrivi_ascolto() const {
   if (base_.empty()) return;
   std::string s = "ascolto57 1";
   for (const int v : ascolto_.volumi) s += " " + n(v);
-  scrivi_file(base_ + ".ascolto", s + " " + n(ascolto_.versione) + " " + n(ascolto_.modo) + "\n");
+  scrivi_resto(base_ + ".ascolto", s + " " + n(ascolto_.versione) + " " + n(ascolto_.modo) + "\n");
 }
 
-void Gioco::scrivi_annali() const { if (!file_.empty()) scrivi_file(file_ + ".annali", annali_.scrivi()); }
-
-void Gioco::congeda() {
-  sorveglia();
-  if (imp_.di(Impostazioni::da_solo) && !file_.empty() && !c_.stato().registro.empty()) salva_in(file_ + ".auto");
-  scrivi_annali();
-}
+void Gioco::scrivi_annali() const { if (!file_.empty()) scrivi_resto(file_ + ".annali", annali_.scrivi()); }
 
 void Gioco::archivia() {
   if (annali_.archivia(c_, secondi_t_ / 25, oggi())) scrivi_annali();
@@ -82,22 +74,6 @@ Annali::Conto Gioco::raccolte() const {
   for (const Ruolino& r : ruolino_) q["carri"] += r.uccise;
   for (const Firma& f : firme_) q["firme"] += f.salvi > 0;
   return q;
-}
-
-// Il minigioco aperto, con un voto da 0 a 100 per chi ce l'ha fatta
-std::optional<std::pair<Annali::Prova, const void*>> Gioco::prova_in_corso() const {
-  const auto fai = [&](int gioco, int esito, double voto, const void* chi, bool finito) {
-    return std::optional{std::pair{Annali::Prova{gioco, esito, esito == 1 ? std::clamp(static_cast<int>(std::lround(voto)), 1, 100) : 0, libera_}, finito ? chi : nullptr}};
-  };
-  if (nido_) { const auto& s = nido_->stato(); return fai(Annali::discesa, s.esito == 1, 100. * s.vita / std::max(1, 4 + s.bonus), &*nido_, s.esito); }
-  if (fuga_) { const auto& s = fuga_->stato(); return fai(Annali::fuga, s.esito > 0, 100 - s.fermi * 30 - std::max(0, s.mosse - 20) + (s.kit ? 10 : 0), &*fuga_, s.esito); }
-  if (sfida_) { const auto& s = sfida_->stato(); return fai(Annali::sfida, s.esito == 1, 100. * sfida_->telemetria().in_fascia / std::max(1, s.tempo), &*sfida_, s.esito); }
-  if (duello_) { const auto& s = duello_->stato(); return fai(Annali::duello, s.esito == 2 ? 2 : s.esito == 1, 100. * s.vita[0] / Lame::VITA, &*duello_, s.esito); }
-  if (fuoco_ && capitolo_ == 2) { const auto& s = fuoco_->stato(); const auto& r = fuoco_->cronaca(); return fai(Annali::incendio, s.esito == 1, 100. * r.a_segno / std::max(1, r.a_segno + r.a_vuoto), &*fuoco_, s.esito); }
-  if (volo_ && !volo_->libero()) { const auto& s = volo_->stato(); return fai(Annali::volo, s.esito == 1, 40 + 60. * s.serbatoio / std::max(1, s.capacita), &*volo_, s.esito); }
-  if (fronte_ && schiera_ >= 1) { const auto& s = fronte_->stato(); return fai(Annali::convoglio, s.esito == CONVOGLIO_SALVO ? 1 : s.esito == CONVOGLIO_FERITO ? 2 : 0, 100. * (s.corazza[0] + s.corazza[1] + s.corazza[2]) / (3 * Fronte::CORAZZA), &*fronte_, s.esito); }
-  if (soccorso_ && rientro_ >= 1) { const auto& s = soccorso_->stato(); return fai(Annali::soccorso, s.esito == SOCCORSO_RIUSCITO, 20. * s.salute + 40. * (Soccorso::PASSI - s.turno) / Soccorso::PASSI, &*soccorso_, s.esito); }
-  return {};
 }
 
 void Gioco::sorveglia() {
@@ -139,15 +115,8 @@ int Gioco::brano_adatto(bool& chiave) const {
   const auto di = [](const char* s) { return Musica::numero(s); };
   const Stato& s = c_.stato();
   chiave = true;
-  if (nido_) return di("generic3");
-  if (fuga_) return di("hospital");
-  if (sfida_) return di("ice");
-  if (duello_) return di("fight");
-  if (foglietto_ >= 0) return di(luogo_corrente() == 27 ? "ida" : "generic1");      // la sala di Nettuno, e quello che le gira intorno
-  if (capitolo_ >= 0) return di("generic2");
-  if (tappa_ >= 0 || rientro_ >= 0) return di("overhead2");
-  if (schiera_ >= 0) return di("military");
-  if (vista_ == Vista::menu || vista_ == Vista::prove) return di("maintitle");
+  if (const auto* q = davanti()) return di(q->brano());
+  if (nei_menu()) return di("maintitle");
   if (s.fase == Fase::conclusa) return di("end");
   if (s.notte) return di("windmusic");
   if (c_.ricoverato()) return di("hospital");

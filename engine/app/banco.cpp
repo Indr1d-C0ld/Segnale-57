@@ -2,7 +2,7 @@
 //   banco PRIMO QUANTI [--tutto | --discesa | --ospedale | --sfida | --lame | --incendio | --volo]
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <filesystem>
 
 #include <algorithm>
 #include <iterator>
@@ -572,24 +572,28 @@ static int nettuno(const Orari& orari, std::uint32_t primo, std::uint32_t quanti
 
 int main(int n, char** v) {
   if (n < 3) { std::fputs("uso: banco PRIMO QUANTI [--tutto]\n", stderr); return 2; }
+  const auto primo = static_cast<std::uint32_t>(std::atoi(v[1])), quanti = static_cast<std::uint32_t>(std::atoi(v[2]));
+  const std::string che = n > 3 ? v[3] : "";
+  // questi hanno solo regole nostre: si provano anche dove i dischi non ci sono
+  if (che == "--lame") return lame(primo, quanti);
+  if (che == "--incendio") return incendi(primo, quanti);
+  if (che == "--fronte") return fronti(primo, quanti);
+  if (che == "--soccorso") return soccorsi(primo, quanti);
+  if (che == "--sfida") return sfide(primo, quanti);
+  if (che == "--ospedale") return ospedale(primo, quanti);
+  // questi giocano con strade, orari, valle e formicai dell'originale
+  if (std::error_code e; !std::filesystem::exists(SEGNALE_DATI "/estratti/risorse.bin", e)) { std::fputs("mancano le risorse ricavate dai dischi\n", stderr); return 77; }
   const grafica::Archivio archivio(SEGNALE_DATI "/estratti/risorse.bin");
   const Orari& orari = archivio.orari();
-  const auto primo = static_cast<std::uint32_t>(std::atoi(v[1])), quanti = static_cast<std::uint32_t>(std::atoi(v[2]));
-  const bool tutto = n > 3 && !std::strcmp(v[3], "--tutto");
-  if (n > 3 && !std::strcmp(v[3], "--lame")) return lame(primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--incendio")) return incendi(primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--fronte")) return fronti(primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--soccorso")) return soccorsi(primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--riserva")) return riserve(orari, primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--voci")) return voci(orari, primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--visite")) return visite(orari, primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--notti")) return notti(orari, primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--nettuno")) return nettuno(orari, primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--paese")) return paese(orari, primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--volo")) return voli(archivio.terra(), primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--sfida")) return sfide(primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--ospedale")) return ospedale(primo, quanti);
-  if (n > 3 && !std::strcmp(v[3], "--discesa")) return discese(archivio.nidi(), primo, quanti);
+  if (che == "--riserva") return riserve(orari, primo, quanti);
+  if (che == "--voci") return voci(orari, primo, quanti);
+  if (che == "--visite") return visite(orari, primo, quanti);
+  if (che == "--notti") return notti(orari, primo, quanti);
+  if (che == "--nettuno") return nettuno(orari, primo, quanti);
+  if (che == "--paese") return paese(orari, primo, quanti);
+  if (che == "--volo") return voli(archivio.terra(), primo, quanti);
+  if (che == "--discesa") return discese(archivio.nidi(), primo, quanti);
+  const bool tutto = che == "--tutto";
   for (std::uint32_t i = 0; i < quanti; ++i) {
     const auto seme = static_cast<std::uint32_t>((primo + static_cast<std::uint64_t>(i) * 7919) % 1000000);
     Campagna c(orari, seme, std::array{0u, 1u, 3u, 7u, 15u, 31u, 63u, 127u, 255u, 511u, 1023u, 2047u, 4095u, 8191u, 16383u, 32767u, 65535u, 131071u, 262143u, 524287u, 1048575u, 2097151u, 4194303u, 8388607u}[i % 24]);     // anche senza episodi o con uno solo, come i salvataggi vecchi

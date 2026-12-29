@@ -37,9 +37,9 @@ I pacchetti stanno nella pagina delle [release](https://github.com/Indr1d-C0ld/S
 
 | Sistema | File | Come si avvia |
 |---|---|---|
-| Windows 10 (1903 o successivo) e 11, 64 bit | `segnale57-0.99.0-windows-x86_64.zip` | estrarre tutta la cartella, aprire `segnale57.exe` |
-| Debian 13 e derivate, amd64 | `segnale57_0.99.0_amd64.deb` | `sudo apt install ./segnale57_0.99.0_amd64.deb` |
-| Altri Linux recenti, x86-64 (glibc 2.38 o successiva) | `segnale57-0.99.0-linux-x86_64.tar.gz` | estrarre, avviare `./segnale57` |
+| Windows 10 (1903 o successivo) e 11, 64 bit | `segnale57-0.99.1-windows-x86_64.zip` | estrarre tutta la cartella, aprire `segnale57.exe` |
+| Debian 13 e derivate, amd64 | `segnale57_0.99.1_amd64.deb` | `sudo apt install ./segnale57_0.99.1_amd64.deb` |
+| Altri Linux recenti, x86-64 (glibc 2.38 o successiva) | `segnale57-0.99.1-linux-x86_64.tar.gz` | estrarre, avviare `./segnale57` |
 
 `SHA256SUMS.txt` contiene le impronte. Il programma per Windows non ha una firma digitale: la prima volta può comparire l'avviso di SmartScreen.
 
@@ -433,7 +433,9 @@ L'ultima notte, **Entra nel nido** apre due livelli da giocare. Ogni prova super
 | M | carta del livello |
 | P o Esc | pausa, salvataggio, ritirata |
 
-Si può salvare in qualunque punto. Ogni mattina il gioco salva anche da solo, in un file a parte. Perdere il primo piano della finestra mette in pausa. Tutti i tasti qui sopra, tranne Esc, Invio e i numeri, si possono cambiare, e i suggerimenti nel gioco seguono quelli scelti. Tre nastri registrati, il minatore salvo e la radio accesa aprono il finale segreto.
+Si può salvare in qualunque punto. Ogni mattina il gioco salva anche da solo, in un file a parte. Una pellicola nuova non copre quella in corso: il gioco chiede conferma e la mette fra le **Partite di prima**, nel menu, dove restano le ultime tre e da dove si riprendono. Perdere il primo piano della finestra mette in pausa. Tutti i tasti qui sopra, tranne Esc, Invio e i numeri, si possono cambiare, e i suggerimenti nel gioco seguono quelli scelti. Tre nastri registrati, il minatore salvo e la radio accesa aprono il finale segreto.
+
+![Le partite di prima, nel menu](docs/immagini/partite-di-prima.png)
 
 ### Musica, annali, obiettivi
 
@@ -511,10 +513,13 @@ cd Segnale-57 && ./gioca.sh
 Il motore usa materiale di due provenienze: il nostro e quello di Cinemaware. Il primo si può distribuire, il secondo no. [`data/ricetta.bin`](data/ricetta.bin), 4,8 MB, li tiene separati.
 
 - È una lista di istruzioni di due soli tipi: *scrivi questi byte* e *copia tanti byte da quel punto dei dischi*.
-- I byte scritti per intero sono i nostri: gli interni, i ritratti e gli oggetti disegnati per il progetto, i testi, le tabelle.
+- I byte scritti per intero li abbiamo scritti noi: gli interni, i ritratti e gli oggetti disegnati per il progetto, i testi, le tabelle.
+- Fra i testi c'è una cosa che nostra non è del tutto: la traduzione italiana dei dialoghi del 1989, circa 11 KB. La traduzione è nostra, ma resta un'opera derivata dai testi di Cinemaware, e la ricetta la contiene per esteso. Le frasi inglesi originali invece si copiano dai dischi.
 - Tutto il resto è una copia, quindi senza i dischi non esiste. I fondali originali, per esempio, sono 2,2 MB, e di loro la ricetta contiene 2.578 byte di intestazioni e giunture.
 
 Il gioco legge i dischi da solo, senza strumenti esterni: archivio ZIP, file system OFS dell'Amiga con le somme di controllo, archivi del gioco, compressione LZW, figure a piani di bit con compressione RLE, campioni 8SVX. Calcola anche la rete dei passaggi dei sei labirinti. Alla fine confronta l'impronta del risultato: deve essere identico, byte per byte, a quello da cui la ricetta è nata.
+
+Accanto alle risorse ricavate resta la loro impronta, controllata a ogni avvio. Se un file si è rovinato, il gioco lo rifà dai dischi quando li ritrova dove stavano, altrimenti li chiede di nuovo e spiega perché; le partite non si toccano. Nella cartella scelta guarda solo immagini di dischi, MIDI e zip, con un limite a quanto legge e decomprime: sbagliare cartella non blocca niente.
 
 Il codice sta in [`engine/grafica/origini.cpp`](engine/grafica/origini.cpp), lo strumento che scrive la ricetta in [`engine/strumenti/ricetta.cpp`](engine/strumenti/ricetta.cpp).
 
@@ -526,7 +531,7 @@ La campagna dell'episodio **La quarta bobina**: tre atti, cinque contatti con le
 |---|---|
 | [`engine/nucleo`](engine/nucleo) | Regole della campagna. Deterministiche: seme e scelte bastano a ricostruire la partita |
 | [`engine/grafica`](engine/grafica) | Tela indicizzata, caratteri, archivio delle risorse, interprete dei filmati MovE |
-| [`engine/app`](engine/app) | Gioco senza SDL, finestra SDL3, banco di prova, fotografie |
+| [`engine/app`](engine/app) | Gioco senza SDL, finestra SDL3, banco di prova, fotografie. Ogni minigioco sta dietro la stessa interfaccia, [`schermata.hpp`](engine/app/schermata.hpp); [`reparto.cpp`](engine/app/reparto.cpp) è l'esempio da seguire per aggiungerne |
 | [`engine/strumenti`](engine/strumenti) | La ricetta, il simulatore di partite, l'estrattore usato durante lo sviluppo |
 | [`engine/piattaforma`](engine/piattaforma) | Icona, file per Debian e per Windows |
 | [`data`](data) | Obiettivi, guida, caratteri, ricetta |
@@ -555,7 +560,9 @@ Nella valle la carta, i fondali, Elmer e Dusty sono dell'originale, come le fras
 
 Nel paese ventisette volti sono dell'originale, con le loro bocche e i loro sguardi; gli altri undici vengono dal prototipo, ridotti a 48 colori. Le sette stanze delle visite, le tre del turno di notte, Main Street al buio e i trentotto oggetti vengono dal prototipo, riportati a 960 × 540 e a 256 colori; pioggia e polvere dietro i vetri, sagome alle finestre, luci tremolanti, segni degli eventi, cornici, ombre e scrivania dei fascicoli sono del motore. Il registratore è disegnato dal motore. Il giornale, con carta, testata e fotografie retinate, è nuovo, come il cerchio dei legami e il radar esteso.
 
-I salvataggi ricordano quali episodi erano attivi. Una partita iniziata prima dell'ospedale, di Ice, del duello, dell'incendio, del volo, del convoglio, del soccorso, della valle, degli abitanti, del passaparola, delle visite, delle uscite notturne o di Neptune prosegue senza. L'album delle fotografie, il ruolino dei carri, le firme e il passaporto stanno in quattro file a parte, accanto al salvataggio, come gli annali con gli obiettivi (`.annali`), le scelte di ascolto (`.ascolto`), le impostazioni (`.impostazioni`) e il salvataggio automatico (`.auto`).
+I salvataggi ricordano quali episodi erano attivi. Una partita iniziata prima dell'ospedale, di Ice, del duello, dell'incendio, del volo, del convoglio, del soccorso, della valle, degli abitanti, del passaparola, delle visite, delle uscite notturne o di Neptune prosegue senza. L'album delle fotografie, il ruolino dei carri, le firme e il passaporto stanno in quattro file a parte, accanto al salvataggio, come gli annali con gli obiettivi (`.annali`), le scelte di ascolto (`.ascolto`), le impostazioni (`.impostazioni`), il salvataggio automatico (`.auto`) e le tre partite di prima (`.precedente`).
+
+Ogni file si scrive per intero accanto a quello vecchio, e solo alla fine ne prende il posto. Di annali, album, ruolino, firme, passaporto, ascolto e impostazioni resta anche l'ultima copia buona (`.bak`): se uno si rovina il gioco riparte da quella, lo dice, e mette da parte il file rovinato (`.rovinato`) invece di coprirlo. Se il gioco cade, prima di chiudersi mette la partita fra quelle di prima. Se il disco non accetta scritture, lo dice.
 
 ## Prove
 
@@ -563,7 +570,9 @@ I salvataggi ricordano quali episodi erano attivi. Una partita iniziata prima de
 engine/costruisci.sh --prove
 ```
 
-Quindici prove su venti confrontano il motore con il prototipo JavaScript. Leggono le tabelle di ricerca ricavate dagli originali (`analysis/research` ed `enhanced/timetable.json`), che qui non ci sono: le produce la compilazione del tag [`v0.42.0`](https://github.com/Indr1d-C0ld/Segnale-57/tree/v0.42.0) con le proprie copie Amiga e DOS. Senza, si saltano da sole; quelle sull'applicazione chiedono solo i dischi Amiga.
+Le prove sono ventotto. Quindici confrontano il motore con il prototipo JavaScript, partita per partita. Leggono le tabelle di ricerca ricavate dagli originali (`analysis/research` ed `enhanced/timetable.json`), che qui non ci sono: le produce la compilazione del tag [`v0.42.0`](https://github.com/Indr1d-C0ld/Segnale-57/tree/v0.42.0) con le proprie copie Amiga e DOS. Senza, le stesse partite si giocano lo stesso e se ne confronta l'impronta con quella di [`engine/test/riferimenti.tsv`](engine/test/riferimenti.tsv), presa quando motore e prototipo coincidevano: chi cambia una regola senza volerlo se ne accorge. Quelle sull'applicazione, e quelle che usano strade, valle e formicai, chiedono i dischi Amiga; le altre no.
+
+A ogni modifica GitHub compila il motore, con gli avvisi trattati come errori, e lancia le prove che non chiedono i dischi, anche con AddressSanitizer e UndefinedBehaviorSanitizer ([`prove.yml`](.github/workflows/prove.yml)). In casa: `cmake -DSEGNALE_SANITIZER=ON`, poi `ctest -L breve`.
 
 - **confronto_js** gioca 3.300 partite a caso, divise in parti uguali fra ventiquattro gruppi di episodi (da nessuno a tutti, abitanti compresi), in C++ e con il JavaScript originale e confronta l'intero stato dopo ogni scelta, comprese quelle da rifiutare. Un controllo più ampio su 32.000 partite (1.615.269 scelte) era risultato identico prima della valle; con la valle, 8.800 partite (854.902 passi) sono identiche, e con gli abitanti altre 9.000 (1.168.712 passi), e con piste, incendi e voci altre 5.400 (779.681 passi). Con visite, prove e inchieste, 1.050 partite (164.033 passi) sono identiche; con turni, clima e notti altre 1.200 (206.021 passi).
 - **confronto_riserva** confronta 1.000 partite guidate verso Elmer, con taniche e generatori, che a caso si incontrano di rado: 63.100 passi identici.
@@ -582,9 +591,12 @@ Quindici prove su venti confrontano il motore con il prototipo JavaScript. Leggo
 - **confronto_soccorso** confronta 3.000 soccorsi passo per passo. Un controllo su 20.000 soccorsi (642.534 passi) è risultato identico. In più cerca la via di casa da 1.539 partenze, con le regole del prototipo e con ognuno dei cinque contatti: c'è sempre.
 - **pagine** controlla che le 286 icone siano tutte diverse, che nomi e descrizioni stiano nel riquadro in due lingue, che gli annali di 40 partite interrotte e riprese tornino con lo stato e si rileggano uguali, e che ogni brano suoni e finisca. Cerca apposta le mosse rare legate agli obiettivi e clicca sui pulsanti di una schermata appena chiusa, che non devono più rispondere.
 - **opzioni** controlla che ogni impostazione si scriva, si rilegga e sia spiegata, che l'immagine riempia la finestra nei tre modi, che riassegnare un tasto funzioni nel gioco, che aprire le impostazioni fermi un minigioco, che il rallentatore non tocchi i primati e che il salvataggio automatico si riprenda.
-- **ingresso** prova il primo avvio: file rovinati, dischi uno alla volta e tutti insieme, con e senza i MIDI; le risorse ricostruite devono essere uguali byte per byte a quelle estratte.
-- **mod** copia tutti i pezzi del gioco in una mod e verifica che, accesa, non cambi niente; la esporta e la reinstalla; prova tredici mod rovinate, trecento pacchi con byte a caso e uno che cerca di scrivere fuori posto; accende e spegne gli esempi controllando che la partita resti.
-- **interfaccia** gioca 60 partite passando da tasti e clic, disegna ogni schermata, salva e ricarica, e verifica che i caratteri abbiano tutte le lettere dei testi.
+- **salvataggi** rovina in tre modi ognuno dei sette file che durano nel tempo e controlla che si riprenda la copia buona e che niente si copra; ricomincia, riprende e scambia le partite di prima; fa cadere il gioco e ritrova la partita; prova un disco che non accetta scritture.
+- **fondamenta** prova le scritture sicure, migliaia di archivi e caratteri con byte a caso, caratteri con misure impossibili, uno zip che si gonfia senza fine. Non chiede niente.
+- **breve_…** sono sei confronti ridotti, senza dischi, abbastanza svelti da girare con i sanitizer.
+- **ingresso** prova il primo avvio: file rovinati, dischi uno alla volta e tutti insieme, con e senza i MIDI; le risorse rovinate apposta devono rifarsi da sole. Quelle ricostruite devono essere uguali byte per byte a quelle estratte.
+- **mod** copia tutti i pezzi del gioco in una mod e verifica che, accesa, non cambi niente; la esporta e la reinstalla; prova diciotto mod rovinate, trecento pacchi con byte a caso e uno che cerca di scrivere fuori posto; accende e spegne gli esempi controllando che la partita resti.
+- **interfaccia** gioca 60 partite passando da tasti e clic, disegna ogni schermata, salva e ricarica, e verifica che i caratteri abbiano tutte le lettere dei testi e che ogni scritta stia nel suo pulsante.
 
 ## Testi
 
@@ -618,6 +630,10 @@ Questo repository ospitava *It Came From the Desert Enhanced*, un'edizione HTML/
 **Dove trovo i dischi?** Qui no, e nemmeno nelle segnalazioni. Serve la propria copia.
 
 **Come si cambia lingua?** Con **L** in qualunque momento. La prima volta il gioco segue la lingua del sistema.
+
+**I file ricavati dai dischi si sono rovinati.** Il gioco se ne accorge e li rifà; se i dischi non sono più dov'erano, li chiede. Le partite non si toccano.
+
+**Ho cominciato una pellicola nuova per sbaglio.** Menu, **Partite di prima**: ci sono le ultime tre.
 
 **Una mod blocca il gioco.** Al secondo avvio il gioco le tiene tutte ferme e dice quale era accesa.
 

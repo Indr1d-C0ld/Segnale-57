@@ -1,17 +1,20 @@
 #include "grafica/archivio.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 
 namespace grafica {
 namespace {
+// Chi legge può essere chi gioca o chi compila: cancellarlo va bene a tutti e due, perché il gioco lo rifà dai dischi
+constexpr const char* DA_RIFARE = " Va cancellato e il gioco riavviato: lo rifà dai dischi. / Delete it and start the game again: it is rebuilt from the disks.";
 struct Lettore {
   const std::vector<std::uint8_t>& b;
   std::size_t p = 0, fine;
   const std::uint8_t* prendi(std::size_t n) {
-    if (n > fine - p) throw std::runtime_error("risorse.bin rovinato: rilanciare engine/strumenti/estrai.mjs");
+    if (n > fine - p) throw std::runtime_error(std::string("risorse.bin è rovinato.") + DA_RIFARE);
     p += n;
     return b.data() + p - n;
   }
@@ -26,10 +29,10 @@ struct Lettore {
 
 Archivio::Archivio(const std::string& file) {
   std::ifstream f(file, std::ios::binary);
-  if (!f) throw std::runtime_error("manca " + file + ": lanciare node engine/strumenti/estrai.mjs");
+  if (!f) throw std::runtime_error("manca " + file);
   const std::vector<std::uint8_t> b{std::istreambuf_iterator<char>(f), {}};
   Lettore t{b, 0, b.size()};
-  if (t.byte(4) != std::vector<std::uint8_t>{'S', 'G', '5', '7'}) throw std::runtime_error(file + ": formato sconosciuto");
+  if (t.byte(4) != std::vector<std::uint8_t>{'S', 'G', '5', '7'}) throw std::runtime_error(file + ": formato sconosciuto." + DA_RIFARE);
   for (auto quante = t.u32(); quante--;) {
     const int tipo = t.u8();
     const std::string nome = t.stringa();
@@ -85,7 +88,7 @@ Archivio::Archivio(const std::string& file) {
       grezzi_.emplace(nome, l.byte(n));
     }
   }
-  if (nidi_.svolte.empty() || terra_.mondo.empty() || !orari_.minuti[1][2] || segni_.empty() || grezzi_.empty()) throw std::runtime_error(file + ": mancano i formicai, la valle, le strade, i ritratti o la musica, rilanciare engine/strumenti/estrai.mjs");
+  if (nidi_.svolte.empty() || terra_.mondo.empty() || !orari_.minuti[1][2] || segni_.empty() || grezzi_.empty()) throw std::runtime_error(file + ": mancano i formicai, la valle, le strade, i ritratti o la musica." + DA_RIFARE);
   nidi_.prepara();
 }
 
@@ -101,7 +104,7 @@ void Archivio::strade(int percento) {
 
 Testi::Testi(const std::string& file) {
   std::ifstream f(file);
-  if (!f) throw std::runtime_error("manca " + file + ": lanciare node engine/strumenti/estrai.mjs");
+  if (!f) throw std::runtime_error("manca " + file);
   for (std::string r; std::getline(f, r);) {
     const auto a = r.find('\t'), b = r.find('\t', a + 1);
     if (b == std::string::npos) throw std::runtime_error(file + ": riga senza traduzione: " + r);
@@ -111,8 +114,11 @@ Testi::Testi(const std::string& file) {
 
 const std::string& Testi::operator()(const std::string& chiave) const {
   const auto i = t_.find(chiave);
-  if (i == t_.end()) throw std::runtime_error("testo mancante: " + chiave);
-  return i->second[italiano ? 0 : 1];
+  if (i != t_.end()) return i->second[italiano ? 0 : 1];
+  if (severo) throw std::runtime_error("testo mancante: " + chiave);
+  const auto [m, nuovo] = mancanti_.emplace(chiave, "[" + chiave + "]");      // si vede dove manca, ma la partita va avanti
+  if (nuovo) std::fprintf(stderr, "testo mancante: %s\n", chiave.c_str());
+  return m->second;
 }
 
 }  // namespace grafica

@@ -2,8 +2,7 @@
 // Il volo libero apre tutta la valle, a ogni ora e con ogni vento, e non tocca la campagna.
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
+#include <sstream>
 
 #include "app/gioco.hpp"
 
@@ -60,24 +59,24 @@ std::vector<std::string> Gioco::previsioni() const {
 // ---- Album ---------------------------------------------------------------------------------------------------------
 
 void Gioco::leggi_album() {
-  if (file_.empty()) return;
-  std::ifstream f(file_ + ".album");
-  std::string firma; int versione = 0;
-  if (!(f >> firma >> versione) || firma != "album57" || versione != 1) return;
-  for (int id, voto; f >> id >> voto;) if (voto > 0 && voto <= 3) album_[id] = voto;
+  if (!file_.empty()) leggi_resto(file_ + ".album", {"album", "album"}, [this](const std::string& s) {
+    std::istringstream f(s);
+    std::string firma; int versione = 0;
+    if (!(f >> firma >> versione) || firma != "album57" || versione != 1) return false;
+    std::map<int, int> letto;
+    for (int id, voto; f >> id;) { if (!(f >> voto)) return false; if (voto > 0 && voto <= 3) letto[id] = voto; }
+    if (!f.eof()) return false;
+    album_ = std::move(letto);
+    return true;
+  });
 }
 
 void Gioco::scrivi_album() const {
   if (file_.empty()) return;
-  const std::string nuovo = file_ + ".album.nuovo";
-  {
-    std::ofstream f(nuovo);
-    f << "album57 1\n";
-    for (const auto& [id, voto] : album_) f << id << ' ' << voto << '\n';
-    if (!f.flush()) return;
-  }
-  std::error_code e;
-  std::filesystem::rename(nuovo, file_ + ".album", e);
+  std::ostringstream f;
+  f << "album57 1\n";
+  for (const auto& [id, voto] : album_) f << id << ' ' << voto << '\n';
+  scrivi_resto(file_ + ".album", f.str());
 }
 
 std::string Gioco::nome_foto(int id) const { return id == FORMICHE ? T("Colonna di formiche", "Ant column") : id >= 0 ? luogo(id) : T("Deserto", "Desert"); }

@@ -13,13 +13,17 @@ class Ingresso {
  public:
   enum Esito { niente, cartella, file, esci, gioca };             // che cosa ha chiesto chi gioca con l'ultimo clic
   Ingresso(std::string dati, std::string casa, bool italiano);
-  // Le risorse ci sono e vengono da questa versione della ricetta
-  static bool a_posto(const std::string& dati, const std::string& casa);
+  // Le risorse ci sono, vengono da questa versione della ricetta e sono intere: accanto c'è la loro impronta
+  enum Stato { buone, assenti, vecchie, rovinate };
+  static Stato stato(const std::string& dati, const std::string& casa);
+  static bool a_posto(const std::string& dati, const std::string& casa) { return stato(dati, casa) == buone; }
+  void perche(Stato s);                                           // che cosa dire a chi le aveva già
   // Dove le legge il gioco: accanto ai dati (chi compila dai sorgenti) o nella cartella di chi gioca
   static std::string estratti(const std::string& dati, const std::string& casa);
   // Prova da solo: dove i dischi stavano l'ultima volta, poi nelle cartelle date. Vero se alla fine è tutto a posto
   bool da_solo(const std::vector<std::string>& posti);
   bool guarda(const std::string& percorso);                       // un file o una cartella; vero se ha completato
+  void senza_finestra();                                         // il sistema non sa aprire la finestra di scelta
   Esito clic(int x, int y);
   Esito tasto(const std::string& nome);                           // i nomi di SDL: Return, Left, Right, Escape
   void muovi(int x, int y);
@@ -34,6 +38,7 @@ class Ingresso {
   static const std::array<Tasto, 4>& tasti();
   Esito premi(std::size_t i);
   bool completa();
+  static std::string sigillo(const std::string& dati, const std::string& estratti);
   const char* T(const char* it, const char* en) const { return it_ ? it : en; }
   std::string dati_, casa_;
   grafica::Originali o_;

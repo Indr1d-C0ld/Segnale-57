@@ -64,8 +64,10 @@ class Testi {
   void cambia(const std::string& chiave, std::array<std::string, 2> v) { t_.at(chiave) = std::move(v); }
   const std::map<std::string, std::array<std::string, 2>>& tutti() const { return t_; }
   bool italiano = true;
+  static inline bool severo = false;                             // nelle prove un testo che manca è un errore; a chi gioca si mostra la sua chiave
  private:
   std::map<std::string, std::array<std::string, 2>> t_;
+  mutable std::map<std::string, std::string> mancanti_;
 };
 
 }  // namespace grafica

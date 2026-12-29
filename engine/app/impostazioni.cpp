@@ -80,14 +80,17 @@ std::string Impostazioni::scrivi() const {
   return s + tasti.scrivi();
 }
 
-void Impostazioni::leggi(const std::string& testo) {
+bool Impostazioni::leggi(const std::string& testo) {
   std::istringstream f(testo);
+  bool una = false;
   for (std::string r; std::getline(f, r);) {
-    if (r.empty() || r[0] == '#' || tasti.leggi(r)) continue;
+    if (r.empty() || r[0] == '#') continue;
+    if (tasti.leggi(r)) { una = true; continue; }
     std::istringstream q(r);
     std::string k; int v = 0;
-    if (q >> k >> v) for (const Riga& g : righe()) if (!g.azione && !del_suono(g.v) && k == g.chiave) metti(g.v, v);
+    if (q >> k >> v) for (const Riga& g : righe()) if (!g.azione && !del_suono(g.v) && k == g.chiave) { metti(g.v, v); una = true; }
   }
+  return una;
 }
 
 std::array<int, 4> Impostazioni::riquadro(int modo, int w, int h) {

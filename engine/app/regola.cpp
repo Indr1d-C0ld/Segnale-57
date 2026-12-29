@@ -2,9 +2,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 
 #include "app/gioco.hpp"
+#include "nucleo/disco.hpp"
 
 using namespace grafica;
 using I = Impostazioni;
@@ -27,18 +27,14 @@ void Gioco::opzione(I::V v, int x) {
     x = std::clamp(x, r.da, r.a);
     if (v <= I::ambiente) ascolto_.volumi[u(v - I::generale)] = x; else (v == I::versione ? ascolto_.versione : ascolto_.modo) = x;
     silenzio_ = 0;
+    if (insieme_) return;
     if (v == I::generale || v == I::effetti) suoni_.push_back("suono/click");
     scrivi_ascolto();
     return;
   }
   imp_.metti(v, x);
   if (v == I::lingua) t_.italiano = imp_.di(v) == 0;
-  if (!base_.empty()) if (std::ofstream f(base_ + ".impostazioni"); f) f << imp_.scrivi();
-}
-
-bool Gioco::a_orologio() const {
-  if (pausa_) return false;
-  return nido_ || (sfida_ && conto_ >= 0) || (duello_ && ritmo_ > 0) || (capitolo_ == 2 && tempo_reale_) || (tappa_ == 1 && cloche_) || (schiera_ == 1 && a_tempo_) || (rientro_ == 1 && a_tempo_);
+  if (!insieme_) scrivi_impostazioni();
 }
 
 void Gioco::aggiorna_sigle() {
@@ -47,25 +43,6 @@ void Gioco::aggiorna_sigle() {
   if (sigle_di_ == ora) return;
   sigle_di_ = std::move(ora);
   imposta_sigle(imp_.tasti.sigle(pad, t_.italiano));
-}
-
-// ---- Salvataggio automatico ----------------------------------------------------------------------------------------
-
-void Gioco::salva_da_solo() {
-  if (file_.empty() || libera_) return;
-  const auto& s = c_.stato();
-  const std::pair ora{s.giorno, s.registro.size()};
-  if (!salvato_ || s.registro.empty()) { salvato_ = ora; return; }
-  if (*salvato_ == ora) return;
-  const int m = imp_.di(I::da_solo);
-  if (m == 2 || (m == 1 && salvato_->first != ora.first)) salva_in(file_ + ".auto");
-  salvato_ = ora;
-}
-
-bool Gioco::riprendi_automatico() {
-  if (file_.empty() || !carica_da(file_ + ".auto")) return false;
-  salvato_.reset();
-  return true;
 }
 
 // ---- Tasti veri ----------------------------------------------------------------------------------------------------
@@ -87,7 +64,7 @@ void Gioco::tasto_fisico(const std::string& nome, bool pad, bool giu) {
       const auto v = linee();
       if (const Riga_ q = v[u(regola_voce_)]; q.che == Riga_::tasto) {
         imp_.tasti.togli(u(q.i), regola_pagina_ == I::gamepad ? Comandi::pad : regola_colonna_ ? Comandi::secondo : Comandi::primo);
-        opzione(I::intero, imp_.di(I::intero));                  // solo per scrivere il file
+        scrivi_impostazioni();
         return;
       }
     }
@@ -107,7 +84,7 @@ void Gioco::ascolta(const std::string& nome, bool pad) {
   const std::size_t chi = imp_.tasti.metti(u(q.i), vuole_pad ? Comandi::pad : regola_colonna_ ? Comandi::secondo : Comandi::primo, nome);
   const std::string che = Comandi::detto(nome, pad, t_.italiano) + " → " + T(a[u(q.i)].it, a[u(q.i)].en);
   avvisa(chi < Comandi::AZIONI ? che + T(". Prima era: ", ". It used to be: ") + T(a[chi].it, a[chi].en) : che);
-  opzione(I::intero, imp_.di(I::intero));
+  scrivi_impostazioni();
 }
 
 // ---- Aprire e chiudere ---------------------------------------------------------------------------------------------
@@ -159,10 +136,13 @@ std::vector<Gioco::Riga_> Gioco::linee() const {
 }
 
 void Gioco::riporta(int pagina) {
+  insieme_ = true;                                               // tutte le voci, e poi un file solo per volta
   for (const auto& r : I::righe()) if (!r.azione && (pagina < 0 || r.pagina == pagina)) opzione(r.v, r.serie);
+  insieme_ = false;
   if (pagina < 0 || pagina == I::tastiera) { imp_.tasti.serie(Comandi::primo); imp_.tasti.serie(Comandi::secondo); }
   if (pagina < 0 || pagina == I::gamepad) imp_.tasti.serie(Comandi::pad);
-  opzione(I::intero, imp_.di(I::intero));
+  if (pagina < 0 || pagina == I::suono) { scrivi_ascolto(); suoni_.push_back("suono/click"); }
+  scrivi_impostazioni();
   avvisa(pagina < 0 ? T("Tutto com’era all’inizio", "Everything is back to its defaults") : T("Pagina com’era all’inizio", "This page is back to its defaults"));
 }
 
@@ -295,6 +275,7 @@ void Gioco::vista_regole(Tela& t) {
 
 void Gioco::rinasci(Mod::Due avviso, std::string mod) {
   if (in_minigioco()) { avvisa(T("Prima finisci la prova: le mod cambiano il gioco da capo", "Finish this challenge first: mods rebuild the whole game")); return; }
+  if (!file_.empty() && !salva_in(file_ + ".ripresa")) { avvisa(T("Non riesco a salvare la partita: la modifica vale dal prossimo avvio", "Could not save the game: the change applies at next launch")); return; }
   notizia_mod_ = std::move(avviso); mod_dopo_ = std::move(mod); rinasce_ = true;
 }
 
@@ -309,7 +290,8 @@ void Gioco::eredita(const Eredita& e) {
   const std::string r = file_.empty() ? "" : file_ + ".ripresa";
   std::error_code x;
   const bool c = !r.empty() && std::filesystem::exists(r, x);
-  if (c) { carica_da(r); std::filesystem::remove(r, x); } else riprendi_automatico();
+  if (c && carica_da(r)) std::filesystem::remove(r, x);
+  else { if (c) (void)nucleo::metti_da_parte(r); riprendi_automatico(); }
   salvato_.reset();
   foglio_ = Foglio::mod;
   mod_voce_ = std::max(0, mod_.trova(e.mod));

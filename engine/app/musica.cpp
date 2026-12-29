@@ -490,7 +490,7 @@ class Registrato : public Musica::Suonatore {
 }  // namespace
 
 Musica::Musica(const grafica::Archivio& a) : a_(&a), eco_(2 * 6000, 0.f) {
-  for (const Brano& b : brani()) if (!a.grezzo(std::string("brano/") + b.nome)) throw std::runtime_error(std::string("manca il brano ") + b.nome + ", rilanciare engine/strumenti/estrai.mjs");
+  for (const Brano& b : brani()) if (!a.grezzo(std::string("brano/") + b.nome)) throw std::runtime_error(std::string("manca il brano ") + b.nome + ": risorse.bin va cancellato e il gioco riavviato, così lo rifà dai dischi");
 }
 Musica::~Musica() = default;
 

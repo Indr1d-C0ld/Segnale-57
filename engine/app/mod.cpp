@@ -17,6 +17,7 @@
 #include "app/musica.hpp"
 #include "grafica/caratteri.hpp"
 #include "grafica/tela.hpp"
+#include "nucleo/disco.hpp"
 #include "nucleo/pacco.hpp"
 
 namespace fs = std::filesystem;
@@ -38,13 +39,11 @@ std::string prendi(const fs::path& p) {
   std::ifstream f(p, std::ios::binary);
   return {std::istreambuf_iterator<char>(f), {}};
 }
-bool metti(const fs::path& p, const std::string& s) {            // prima il file nuovo per intero, poi il cambio di nome
-  std::error_code e;
-  fs::create_directories(p.parent_path(), e);
-  const fs::path nuovo = p.string() + ".nuovo";
-  { std::ofstream f(nuovo, std::ios::binary); f.write(s.data(), static_cast<std::streamsize>(s.size())); if (!f.flush()) return false; }
-  fs::rename(nuovo, p, e);
-  return !e;
+bool metti(const fs::path& p, const std::string& s) { return nucleo::scrivi_sicuro(p, s); }
+// Sta dentro quella cartella (o è proprio lei)? Un pezzo alla volta: «mod-scaricate» non sta dentro «mod»
+bool dentro(const fs::path& p, const fs::path& cartella) {
+  const auto r = p.lexically_relative(cartella);
+  return !r.empty() && *r.begin() != "..";
 }
 std::string pulisci(std::string s) {
   while (!s.empty() && (s.back() == ' ' || s.back() == '\r' || s.back() == '\t')) s.pop_back();
@@ -148,7 +147,7 @@ std::string Catalogo::bmp(const Immagine& i) {
 Immagine Catalogo::da_bmp(const std::string& b, const Immagine& come) {
   if (b.size() < 54 || b.compare(0, 2, "BM")) throw Guaio("non è un file BMP", "is not a BMP file");
   const std::size_t da = le(b, 10, 4), testa = le(b, 14, 4);
-  const int w = static_cast<std::int32_t>(le(b, 18, 4)), hh = static_cast<std::int32_t>(le(b, 22, 4)), h = hh < 0 ? -hh : hh;
+  const int w = static_cast<std::int32_t>(le(b, 18, 4)), hh = static_cast<std::int32_t>(le(b, 22, 4)), h = std::abs(std::max(hh, -(1 << 20)));      // il minimo degli interi non ha un opposto
   if (le(b, 28, 2) != 8 || le(b, 30, 4) != 0) throw Guaio("deve avere una tavolozza (8 bit), senza compressione", "must be indexed (8 bits), uncompressed");
   if (w != come.w || h != come.h) throw Guaio("è " + n(w) + " × " + n(h) + ", deve essere " + n(come.w) + " × " + n(come.h), "is " + n(w) + " × " + n(h) + ", must be " + n(come.w) + " × " + n(come.h));
   const std::size_t largo = u(w + 3) / 4 * 4, quanti = le(b, 46, 4) ? std::min<std::size_t>(256, le(b, 46, 4)) : 256;
@@ -461,7 +460,7 @@ Due Catalogo::installa(const std::string& percorso) {
       if (!fs::exists(fs::path(percorso) / "mod.txt", e)) return {"In quella cartella non c’è un mod.txt", "There is no mod.txt in that folder"};
       const fs::path vera = fs::canonical(percorso, e);
       id = vera.filename().string();
-      if (vera.string().starts_with(fs::weakly_canonical(fs::path(casa_) / "mod", e).string())) return {"È già al suo posto", "It is already in place"};
+      if (dentro(vera, fs::weakly_canonical(fs::path(casa_) / "mod", e))) return {"È già al suo posto", "It is already in place"};
       std::size_t quanti = 0, tutti = 0;
       for (fs::recursive_directory_iterator k(vera, e), fine; !e && k != fine; k.increment(e)) if (k->is_regular_file(e) && !k->is_symlink(e)) {
         if (++quanti > QUANTI || (tutti += k->file_size(e)) > TUTTI) return via({"Troppi file, o troppo grandi", "Too many files, or too big"});
@@ -479,9 +478,14 @@ Due Catalogo::installa(const std::string& percorso) {
     if (!sigla_buona(id)) return via({"La cartella della mod ha un nome non ammesso: " + id, "The mod’s folder has a name that is not allowed: " + id});
     const fs::path posto = fs::path(casa_) / "mod" / id;
     const bool prima = fs::exists(posto, e);
-    if (prima && in_cestino(posto.string()).empty()) return via({"Non riesco a togliere la versione di prima", "Could not move the previous version"});
+    const std::string vecchia = prima ? in_cestino(posto.string()) : "";
+    if (prima && vecchia.empty()) return via({"Non riesco a togliere la versione di prima", "Could not move the previous version"});
     fs::rename(prova, posto, e);
-    if (e) return via({"Non riesco a metterla al suo posto", "Could not put it in place"});
+    if (e) {                                                     // quella di prima torna dov'era
+      std::error_code x;
+      if (prima) fs::rename(vecchia, posto, x);
+      return via(prima && x ? Due{"Non riesco a metterla al suo posto. Quella di prima è in " + vecchia, "Could not put it in place. The previous one is in " + vecchia} : Due{"Non riesco a metterla al suo posto: resta quella di prima", "Could not put it in place: the previous one stays"});
+    }
     return prima ? Due{"Aggiornata " + id + ": quella di prima è nel cestino", "Updated " + id + ": the previous one is in the bin"} : Due{"Installata " + id + ": adesso si può accendere", "Installed " + id + ": you can switch it on now"};
   } catch (const Guaio& g) { return via(g.d); } catch (const std::exception& x) { return via({x.what(), x.what()}); }
 }

@@ -37,9 +37,9 @@ Packages are on the [releases](https://github.com/Indr1d-C0ld/Segnale-57/release
 
 | System | File | How to start |
 |---|---|---|
-| Windows 10 (1903 or later) and 11, 64-bit | `segnale57-0.99.0-windows-x86_64.zip` | extract the whole folder, open `segnale57.exe` |
-| Debian 13 and derivatives, amd64 | `segnale57_0.99.0_amd64.deb` | `sudo apt install ./segnale57_0.99.0_amd64.deb` |
-| Other recent Linux systems, x86-64 (glibc 2.38 or later) | `segnale57-0.99.0-linux-x86_64.tar.gz` | extract, run `./segnale57` |
+| Windows 10 (1903 or later) and 11, 64-bit | `segnale57-0.99.1-windows-x86_64.zip` | extract the whole folder, open `segnale57.exe` |
+| Debian 13 and derivatives, amd64 | `segnale57_0.99.1_amd64.deb` | `sudo apt install ./segnale57_0.99.1_amd64.deb` |
+| Other recent Linux systems, x86-64 (glibc 2.38 or later) | `segnale57-0.99.1-linux-x86_64.tar.gz` | extract, run `./segnale57` |
 
 `SHA256SUMS.txt` holds the checksums. The Windows program is not signed, so SmartScreen may show a warning the first time.
 
@@ -412,7 +412,9 @@ On the last night, **Enter the nest** opens two levels to play. Every test passe
 | M | level map |
 | P or Esc | pause, save, retreat |
 
-You can save anywhere. Every morning the game also saves on its own, in a separate file. When the window loses focus the game pauses. Every key above except Esc, Enter and the numbers can be changed, and in-game hints follow your choice. Three recorded tapes, the miner safe and the radio on open the secret ending.
+You can save anywhere. Every morning the game also saves on its own, in a separate file. A new reel never overwrites the one you are playing: the game asks first, then moves it to **Earlier games** in the menu, which keeps the last three and lets you resume them. When the window loses focus the game pauses. Every key above except Esc, Enter and the numbers can be changed, and in-game hints follow your choice. Three recorded tapes, the miner safe and the radio on open the secret ending.
+
+![Earlier games, in the menu](docs/immagini/en/earlier-games.png)
 
 ### Music, annals, achievements
 
@@ -486,7 +488,8 @@ The code, its names and its comments are in Italian.
 The engine uses material from two sources: ours and Cinemaware's. The first can be distributed, the second cannot. [`data/ricetta.bin`](data/ricetta.bin), 4.8 MB, keeps them apart.
 
 - It is a list of instructions of just two kinds: *write these bytes* and *copy this many bytes from that point on the disks*.
-- The bytes written in full are ours: the interiors, portraits and objects drawn for the project, the texts, the tables.
+- The bytes written in full were written by us: the interiors, portraits and objects drawn for the project, the texts, the tables.
+- One item among the texts is not entirely ours: the Italian translation of the 1989 dialogue, about 11 KB. We did the translation, but it is still a work derived from Cinemaware's text, and the recipe contains it in full. The original English lines are copied from the disks instead.
 - Everything else is a copy, so without the disks it does not exist. The original backdrops, for example, are 2.2 MB, of which the recipe holds 2,578 bytes of headers and seams.
 
 The game reads the disks on its own, with no external tools: ZIP archives, the Amiga OFS file system with its checksums, the game's archives, LZW compression, bitplane pictures with RLE compression, 8SVX samples. It also computes the network of passages of the six mazes. Finally it checks the fingerprint of the result, which must match, byte for byte, the one the recipe was made from.
@@ -501,7 +504,7 @@ The campaign is the episode **The Fourth Reel**: three acts, five contacts with 
 |---|---|
 | [`engine/nucleo`](engine/nucleo) | Campaign rules. Deterministic: seed and choices are enough to rebuild a game |
 | [`engine/grafica`](engine/grafica) | Indexed canvas, fonts, resource archive, disk reader, interpreter for the MovE animations |
-| [`engine/app`](engine/app) | The game without SDL, the SDL3 window, test bench, screenshots |
+| [`engine/app`](engine/app) | The game without SDL, the SDL3 window, test bench, screenshots. Every minigame sits behind the same interface, [`schermata.hpp`](engine/app/schermata.hpp); [`reparto.cpp`](engine/app/reparto.cpp) is the example to follow when adding one |
 | [`engine/strumenti`](engine/strumenti) | The recipe, the game simulator, the extractor used during development |
 | [`engine/piattaforma`](engine/piattaforma) | Icon, Debian and Windows files |
 | [`data`](data) | Achievements, help, fonts, recipe |
@@ -520,7 +523,9 @@ The campaign is the episode **The Fourth Reel**: three acts, five contacts with 
 - **In the valley** the truck follows the drawn roads, traced on the map itself.
 - **In town** twenty-seven faces are original, with their mouths and glances; the other eleven come from the prototype, reduced to 48 colors.
 
-Saves remember which episodes were active: a game started before an episode existed continues without it. Album, rosters, signatures and passport live in separate files next to the save, as do annals and achievements (`.annali`), listening choices (`.ascolto`), settings (`.impostazioni`) and the autosave (`.auto`).
+Saves remember which episodes were active: a game started before an episode existed continues without it. Album, rosters, signatures and passport live in separate files next to the save, as do annals and achievements (`.annali`), listening choices (`.ascolto`), settings (`.impostazioni`), the autosave (`.auto`) and the three earlier games (`.precedente`).
+
+Every file is written in full next to the old one and only then takes its place. Annals, album, rosters, signatures, passport, listening choices and settings also keep their last good copy (`.bak`): if one gets damaged the game starts from that copy, says so, and sets the damaged file aside (`.rovinato`) instead of overwriting it. If the game crashes, it first puts your game among the earlier ones. If the disk refuses writes, it tells you.
 
 ## Tests
 
@@ -528,7 +533,9 @@ Saves remember which episodes were active: a game started before an episode exis
 engine/costruisci.sh --prove
 ```
 
-Fifteen of the twenty tests compare the engine with the JavaScript prototype. They read research tables derived from the originals (`analysis/research` and `enhanced/timetable.json`), which are not included here: building the [`v0.42.0`](https://github.com/Indr1d-C0ld/Segnale-57/tree/v0.42.0) tag with your own Amiga and DOS copies produces them. Without them these tests skip themselves; the application tests only ask for the Amiga disks.
+There are twenty-eight tests. Fifteen compare the engine with the JavaScript prototype, game by game. They read research tables derived from the originals (`analysis/research` and `enhanced/timetable.json`), which are not included here: building the [`v0.42.0`](https://github.com/Indr1d-C0ld/Segnale-57/tree/v0.42.0) tag with your own Amiga and DOS copies produces them. Without them the same games are still played, and their fingerprint is compared with the one in [`engine/test/riferimenti.tsv`](engine/test/riferimenti.tsv), taken when engine and prototype matched: change a rule by accident and you will know. The application tests, and those using roads, valley and ant nests, ask for the Amiga disks; the others don't.
+
+On every change GitHub builds the engine with warnings as errors and runs the tests that need no disks, also under AddressSanitizer and UndefinedBehaviorSanitizer ([`prove.yml`](.github/workflows/prove.yml)). At home: `cmake -DSEGNALE_SANITIZER=ON`, then `ctest -L breve`.
 
 The comparisons play the same games in C++ and with the original JavaScript, and compare the state after every choice, including the ones that must be refused.
 
@@ -544,10 +551,13 @@ The comparisons play the same games in C++ and with the original JavaScript, and
 
 Five more tests exercise the application:
 
-- **ingresso** tries the first run: damaged files, disks one at a time and all together, with and without the MIDI files; the rebuilt resources must match the extracted ones byte for byte.
+- **salvataggi** damages each of the seven long-lived files in three ways and checks that the good copy comes back and nothing gets overwritten; restarts, resumes and swaps earlier games; crashes the game and finds the reel again; tries a disk that refuses writes.
+- **fondamenta** tries safe writes, thousands of archives and fonts with random bytes, fonts with impossible sizes, and a zip that never stops inflating. It needs nothing.
+- **breve_…** are six shortened comparisons that need no disks and are quick enough for the sanitizers.
+- **ingresso** tries the first run: damaged files, disks one at a time and all together, with and without the MIDI files; resources damaged on purpose must rebuild themselves. The rebuilt resources must match the extracted ones byte for byte.
 - **pagine** checks that the 286 icons are all different, that names and descriptions fit in both languages, that annals add up over 40 interrupted games, and that every piece of music plays and ends.
 - **opzioni** and **mod** cover settings, keys, speed, autosave, broken mods, three hundred packages with random bytes and one that tries to write out of place.
-- **interfaccia** plays 60 games through keys and clicks, draws every screen, saves and reloads, and checks that the fonts have every letter the texts need.
+- **interfaccia** plays 60 games through keys and clicks, draws every screen, saves and reloads, and checks that the fonts have every letter the texts need and that every label fits its button.
 
 ## The prototype
 
@@ -562,6 +572,10 @@ This repository used to host *It Came From the Desert Enhanced*, an HTML/JavaScr
 **Where can I find the disks?** Not here, and not in the issues either. You need your own copy.
 
 **How do I change language?** Press **L** at any time. On first run the game follows the system language.
+
+**The files built from the disks got damaged.** The game notices and rebuilds them; if the disks are no longer where they were, it asks for them. Your games are safe.
+
+**I started a new reel by mistake.** Menu, **Earlier games**: the last three are there.
 
 **A mod blocks the game.** On the second start the game keeps them all off and says which one was on.
 

@@ -4,7 +4,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
+
+#include "grafica/archivio.hpp"
+#include "nucleo/disco.hpp"
 
 using namespace grafica;
 namespace fs = std::filesystem;
@@ -12,7 +14,6 @@ namespace fs = std::filesystem;
 namespace {
 constexpr int CIELO = 0, QUANTI = 24, TERRA = 32;                 // la tavolozza di questa schermata: 24 gradini di cielo, poi rocce, luci, dischi
 constexpr int PX = 60, PY = 236, PW = 840, PH = 280, TY = PY + PH - 46;
-std::string prima_riga(const fs::path& p) { std::ifstream f(p); std::string s; std::getline(f, s); return s; }
 int rumore(int x) { const unsigned v = static_cast<unsigned>(x) * 2654435761u; return static_cast<int>((v ^ v >> 15) >> 8 & 0xffff); }
 // Un profilo di tavolati: quote ferme, pareti ripide, bordo mosso
 int profilo(int x, int seme, int base, int alto) {
@@ -28,16 +29,44 @@ std::string Ingresso::estratti(const std::string& dati, const std::string& casa)
   return casa.empty() || fs::exists(dati + "/estratti/risorse.bin", e) ? dati + "/estratti" : casa + "/estratti";
 }
 
-bool Ingresso::a_posto(const std::string& dati, const std::string& casa) {
+// Il segno che è tutto finito: l'impronta della ricetta, poi quelle dei due file
+std::string Ingresso::sigillo(const std::string& dati, const std::string& d) {
+  return impronta_ricetta(dati + "/ricetta.bin") + "\n" + impronta_file(d + "/risorse.bin") + "\n" + impronta_file(d + "/testi.tsv") + "\n";
+}
+
+Ingresso::Stato Ingresso::stato(const std::string& dati, const std::string& casa) {
   const std::string d = estratti(dati, casa);
   std::error_code e;
-  if (!fs::exists(d + "/risorse.bin", e) || !fs::exists(d + "/testi.tsv", e)) return false;
-  return d.starts_with(dati) || prima_riga(d + "/ricetta.txt") == impronta_ricetta(dati + "/ricetta.bin");
+  if (!fs::exists(d + "/risorse.bin", e) || !fs::exists(d + "/testi.tsv", e)) return assenti;
+  if (d.starts_with(dati)) return buone;                          // chi compila dai sorgenti le rifà da sé
+  const std::string scritto = nucleo::leggi_file(d + "/ricetta.txt").value_or(""), vero = sigillo(dati, d);
+  if (scritto == vero) return buone;
+  const std::string ricetta = vero.substr(0, vero.find('\n') + 1);
+  if (!scritto.starts_with(ricetta)) return vecchie;
+  if (scritto != ricetta) return rovinate;
+  try {                                                          // fino alla 0.99.0 c'era solo l'impronta della ricetta: se i due file si leggono, da ora c'è anche la loro
+    const Archivio a(d + "/risorse.bin");
+    const Testi t(d + "/testi.tsv");
+    if (t.tutti().empty()) return rovinate;
+  } catch (const std::exception&) { return rovinate; }
+  (void)nucleo::scrivi_sicuro(d + "/ricetta.txt", vero);
+  return buone;
+}
+
+void Ingresso::perche(Stato s) {
+  if (s == rovinate) detto_ = {"I file ricavati dai dischi si sono rovinati. Servono di nuovo i dischi: le partite non si toccano.", "The files built from the disks are damaged. The disks are needed again: your games are safe."};
+  if (s == vecchie) detto_ = {"Questa versione del gioco ricava altro dai dischi: servono di nuovo. Le partite non si toccano.", "This version of the game builds more from the disks: they are needed again. Your games are safe."};
 }
 
 Ingresso::Ingresso(std::string dati, std::string casa, bool italiano)
     : dati_(std::move(dati)), casa_(std::move(casa)), piccolo_(dati_ + "/caratteri/t14.psf"), medio_(dati_ + "/caratteri/t16.psf"), grande_(dati_ + "/caratteri/t24.psf"), it_(italiano) {
   detto_ = {"Trascina qui la cartella o i file dei dischi, oppure scegli con i pulsanti.", "Drop the folder or the disk files here, or use the buttons to pick them."};
+}
+
+void Ingresso::senza_finestra() {
+  male_ = true;
+  detto_ = {"Qui la finestra di scelta non si apre. Trascina la cartella sul gioco, o mettila accanto al programma come «originali».",
+            "The file window won’t open here. Drop the folder onto the game, or put it next to the program as “originali”."};
 }
 
 bool Ingresso::da_solo(const std::vector<std::string>& posti) {
@@ -52,7 +81,7 @@ bool Ingresso::da_solo(const std::vector<std::string>& posti) {
 
 bool Ingresso::guarda(const std::string& percorso) {
   male_ = false;
-  const int prima = o_.estranei();
+  const int prima = o_.estranei(), saltati = o_.saltati();
   const int nuovi = o_.cerca(percorso);
   if (nuovi) usati_.push_back(percorso);
   if (o_.completi()) return completa();
@@ -61,6 +90,7 @@ bool Ingresso::guarda(const std::string& percorso) {
   const std::string n = std::to_string(mancano);
   if (nuovi) detto_ = mancano == 1 ? std::array<std::string, 2>{"Trovato. Manca ancora un disco.", "Found. One disk is still missing."} : std::array<std::string, 2>{"Trovato. Mancano ancora " + n + " dischi.", "Found. " + n + " disks are still missing."};
   else if (o_.estranei() > prima) { male_ = true; detto_ = {"Questi dischi non sono quelli dell’edizione che il gioco conosce, o sono rovinati.", "These disks are not from the edition the game knows, or they are damaged."}; }
+  else if (o_.saltati() > saltati) { male_ = true; detto_ = {"C’è un archivio rovinato o troppo grande: estrai i dischi e scegli quelli.", "An archive is damaged or too big: extract the disks and choose those."}; }
   else { male_ = true; detto_ = {"Qui non ci sono i dischi del gioco: servono file .adf, anche dentro uno .zip.", "The game disks are not here: .adf files are needed, a .zip is fine too."}; }
   return false;
 }
@@ -69,10 +99,9 @@ bool Ingresso::completa() {
   try {
     const fs::path d = fs::path(casa_) / "estratti";
     ricostruisci(dati_ + "/ricetta.bin", o_, d);
-    { std::ofstream f(d / "da.txt"); for (const auto& p : usati_) { std::error_code e; const auto a = fs::absolute(p, e); f << (e ? p : a.string()) << "\n"; } }
-    std::ofstream f(d / "ricetta.txt");                           // per ultimo: è il segno che il resto è finito
-    f << impronta_ricetta(dati_ + "/ricetta.bin") << "\n";
-    if (!f.flush()) throw std::runtime_error("ricetta.txt");
+    std::string da;
+    for (const auto& p : usati_) { std::error_code e; const auto a = fs::absolute(p, e); da += (e ? p : a.string()) + "\n"; }
+    if (!nucleo::scrivi_sicuro(d / "da.txt", da) || !nucleo::scrivi_sicuro(d / "ricetta.txt", sigillo(dati_, d.string()))) throw std::runtime_error("ricetta.txt");      // per ultimo: è il segno che il resto è finito
     pronto_ = true; scelto_ = 0;
     detto_ = {"Tutto pronto. I dischi non servono più.", "All set. The disks are no longer needed."};
   } catch (const std::exception& e) { male_ = true; detto_ = {std::string("Non è riuscito: ") + e.what(), std::string("That did not work: ") + e.what()}; }

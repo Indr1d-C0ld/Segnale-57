@@ -1,0 +1,39 @@
+# Compila il motore e lancia le prove che non hanno bisogno dei dischi originali, che qui non ci sono e non ci devono stare.
+# Le altre (interfaccia, campagna, formicaio, volo) si saltano: si lanciano in casa con engine/costruisci.sh --prove
+name: prove
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: prove-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    container: debian:trixie          # la prima Debian con SDL3 fra i pacchetti
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: ottimizzata
+            opzioni: -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+            prove: -R "confronto_|breve_|fondamenta"
+          - nome: sanitizer             # qui GCC dà avvisi falsi: non fanno fermare
+            opzioni: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSEGNALE_SANITIZER=ON
+            prove: -L breve
+    name: ${{ matrix.nome }}
+    steps:
+      - name: Strumenti
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git g++ cmake ninja-build libsdl3-dev
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compila
+        run: cmake -S engine -B build -G Ninja ${{ matrix.opzioni }} && cmake --build build
+      - name: Prove
+        env:
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build --output-on-failure -j "$(nproc)" ${{ matrix.prove }}

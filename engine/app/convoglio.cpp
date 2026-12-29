@@ -2,8 +2,7 @@
 // I nove carri della Guardia hanno nome, equipaggio e un ruolino che resta fra una partita e l'altra.
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
-#include <fstream>
+#include <sstream>
 
 #include "app/gioco.hpp"
 
@@ -81,25 +80,22 @@ void Gioco::segna_ruolino() {
     r.perduti += !s.corazza[u(i)]; r.intatti += s.esito && s.corazza[u(i)] == Fronte::CORAZZA;
   }
   if (file_.empty()) return;
-  const std::string nuovo = file_ + ".carri.nuovo";
-  {
-    std::ofstream f(nuovo);
-    f << "carri57 1\n";
-    for (const Ruolino& r : ruolino_) f << r.battaglie << ' ' << r.uccise << ' ' << r.morsi << ' ' << r.perduti << ' ' << r.intatti << '\n';
-    if (!f.flush()) return;
-  }
-  std::error_code e;
-  std::filesystem::rename(nuovo, file_ + ".carri", e);
+  std::ostringstream f;
+  f << "carri57 1\n";
+  for (const Ruolino& r : ruolino_) f << r.battaglie << ' ' << r.uccise << ' ' << r.morsi << ' ' << r.perduti << ' ' << r.intatti << '\n';
+  scrivi_resto(file_ + ".carri", f.str());
 }
 
 void Gioco::leggi_ruolino() {
-  if (file_.empty()) return;
-  std::ifstream f(file_ + ".carri");
-  std::string firma; int versione = 0;
-  if (!(f >> firma >> versione) || firma != "carri57" || versione != 1) return;
-  std::array<Ruolino, 9> letti;
-  for (Ruolino& r : letti) for (int* v : {&r.battaglie, &r.uccise, &r.morsi, &r.perduti, &r.intatti}) if (!(f >> *v) || *v < 0 || *v > 100000000) return;
-  ruolino_ = letti;
+  if (!file_.empty()) leggi_resto(file_ + ".carri", {"ruolino dei carri", "tank roster"}, [this](const std::string& s) {
+    std::istringstream f(s);
+    std::string firma; int versione = 0;
+    if (!(f >> firma >> versione) || firma != "carri57" || versione != 1) return false;
+    std::array<Ruolino, 9> letti;
+    for (Ruolino& r : letti) for (int* v : {&r.battaglie, &r.uccise, &r.morsi, &r.perduti, &r.intatti}) if (!(f >> *v) || *v < 0 || *v > 100000000) return false;
+    ruolino_ = letti;
+    return true;
+  });
 }
 
 // ---- La battaglia --------------------------------------------------------------------------------------------------

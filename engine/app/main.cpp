@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -259,6 +260,7 @@ bool accogli(Ingresso& i, Schermo& s, long limite, const char* scatto) {
   static Uint32 ARRIVO = 0;                                      // la finestra di scelta risponde da un altro filo: il percorso torna qui come evento
   if (!ARRIVO) ARRIVO = SDL_RegisterEvents(1);
   const auto risposta = [](void*, const char* const* v, int) {
+    if (!v) { SDL_Event e{}; e.type = ARRIVO; e.user.code = 1; std::fprintf(stderr, "finestra di scelta: %s\n", SDL_GetError()); SDL_PushEvent(&e); return; }      // niente elenco: è un errore, non una rinuncia
     for (; v && *v; ++v) { SDL_Event e{}; e.type = ARRIVO; e.user.data1 = SDL_strdup(*v); if (!SDL_PushEvent(&e)) SDL_free(e.user.data1); }
   };
   static constexpr std::array<SDL_DialogFileFilter, 2> TIPI{{{"Amiga (.adf, .zip)", "adf;zip"}, {"DOS (.mid)", "mid"}}};
@@ -275,6 +277,7 @@ bool accogli(Ingresso& i, Schermo& s, long limite, const char* scatto) {
       if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) { const auto [x, y] = s.tela(e.button.x, e.button.y); fa = i.clic(x, y); }
       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) fa = i.tasto(nome(e.key.key));
       if (e.type == SDL_EVENT_DROP_FILE && e.drop.data && !i.pronto()) i.guarda(e.drop.data);
+      if (e.type == ARRIVO && e.user.code) { i.senza_finestra(); continue; }
       if (e.type == ARRIVO) { if (!i.pronto()) i.guarda(static_cast<const char*>(e.user.data1)); SDL_free(e.user.data1); }
       if (fa == Ingresso::gioca) return true;
       if (fa == Ingresso::esci) return false;
@@ -290,49 +293,8 @@ bool accogli(Ingresso& i, Schermo& s, long limite, const char* scatto) {
   return i.pronto();
 }
 
-void gioca(int n, char** v) {
-  long seme = -1, limite = -1;
-  const char *scatto = nullptr, *importa = nullptr;
-  for (int i = 1; i + 1 < n; i += 2) {
-    if (!std::strcmp(v[i], "--importa")) importa = v[i + 1];
-    if (!std::strcmp(v[i], "--seme")) seme = std::atol(v[i + 1]);
-    if (!std::strcmp(v[i], "--fotogrammi")) limite = std::atol(v[i + 1]);
-    if (!std::strcmp(v[i], "--scatto")) scatto = v[i + 1];
-  }
-  char* cartella = SDL_GetPrefPath("Melchior", "Segnale57");
-  const std::string casa = cartella ? cartella : "", file = cartella ? casa + "partita.sav" : "", dati = cartella_dati();
-  SDL_free(cartella);
-  bool italiano = true;                                          // la lingua del sistema, finché chi gioca non sceglie
-  { int q = 0; if (SDL_Locale** l = SDL_GetPreferredLocales(&q)) { if (q) italiano = !std::strcmp(l[0]->language, "it"); SDL_free(l); } }
-  if (importa) {                                                 // senza finestra: rifà le risorse e finisce
-    if (casa.empty()) guaio("SDL_GetPrefPath");
-    Ingresso i(dati, casa, italiano);
-    const bool ok = i.guarda(importa);
-    std::printf("%s\n", i.messaggio().c_str());
-    if (!ok) throw std::runtime_error(i.messaggio());
-    return;
-  }
-  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) && !SDL_Init(SDL_INIT_VIDEO)) guaio("SDL_Init");
-  SDL_InitSubSystem(SDL_INIT_GAMEPAD);                           // se non va, si gioca senza
-  Schermo s;
-  if (!Ingresso::a_posto(dati, casa)) {
-    if (casa.empty()) guaio("SDL_GetPrefPath");
-    const char* b = SDL_GetBasePath();
-    Ingresso i(dati, casa, italiano);
-    if (!i.da_solo({casa + "originali", (b ? std::string(b) : "") + "originali"})) {
-      if (!accogli(i, s, limite, scatto)) return;
-      italiano = i.italiano();
-    }
-  }
-  const bool nuovo = !file.empty() && !std::filesystem::exists(file + ".impostazioni") && !std::filesystem::exists(file);
-  const auto apri = [&] {                                        // se una mod fa inciampare il gioco, al secondo tentativo il catalogo le tiene tutte ferme
-    try { return std::make_unique<Gioco>(dati, file, casa); } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); return std::make_unique<Gioco>(dati, file, casa); }
-  };
-  auto g = apri();
-  if (nuovo && !italiano) g->opzione(I::lingua, 1);
-  if (seme >= 0) g->nuova(static_cast<std::uint32_t>(seme));
-  else if (g->opzione(I::avvio)) g->riprendi_automatico();
-
+// Il gioco vero e proprio, dalla prima immagine a quando si chiude. Se cambiano le mod g viene rifatto
+void gira(std::unique_ptr<Gioco>& g, const std::function<std::unique_ptr<Gioco>()>& apri, Schermo& s, long limite, const char* scatto) {
   Mano m;
   Altoparlante a;
   Tela t;
@@ -398,8 +360,57 @@ void gioca(int n, char** v) {
     if (const std::uint64_t speso = SDL_GetTicksNS() - ora, quanto = massimo ? 1000000000ull / static_cast<unsigned>(massimo) : 0; speso < quanto) SDL_DelayPrecise(quanto - speso);
     else if (!g->opzione(I::vsync)) SDL_Delay(1);
   }
-  g->catalogo().scampato();
   g->congeda();
+}
+
+void gioca(int n, char** v) {
+  long seme = -1, limite = -1;
+  const char *scatto = nullptr, *importa = nullptr;
+  for (int i = 1; i + 1 < n; i += 2) {
+    if (!std::strcmp(v[i], "--importa")) importa = v[i + 1];
+    if (!std::strcmp(v[i], "--seme")) seme = std::atol(v[i + 1]);
+    if (!std::strcmp(v[i], "--fotogrammi")) limite = std::atol(v[i + 1]);
+    if (!std::strcmp(v[i], "--scatto")) scatto = v[i + 1];
+  }
+  char* cartella = SDL_GetPrefPath("Melchior", "Segnale57");
+  const std::string casa = cartella ? cartella : "", file = cartella ? casa + "partita.sav" : "", dati = cartella_dati();
+  SDL_free(cartella);
+  bool italiano = true;                                          // la lingua del sistema, finché chi gioca non sceglie
+  { int q = 0; if (SDL_Locale** l = SDL_GetPreferredLocales(&q)) { if (q) italiano = !std::strcmp(l[0]->language, "it"); SDL_free(l); } }
+  if (importa) {                                                 // senza finestra: rifà le risorse e finisce
+    if (casa.empty()) guaio("SDL_GetPrefPath");
+    Ingresso i(dati, casa, italiano);
+    const bool ok = i.guarda(importa);
+    std::printf("%s\n", i.messaggio().c_str());
+    if (!ok) throw std::runtime_error(i.messaggio());
+    return;
+  }
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) && !SDL_Init(SDL_INIT_VIDEO)) guaio("SDL_Init");
+  SDL_InitSubSystem(SDL_INIT_GAMEPAD);                           // se non va, si gioca senza
+  Schermo s;
+  if (const auto stato = Ingresso::stato(dati, casa); stato != Ingresso::buone) {
+    if (casa.empty()) guaio("SDL_GetPrefPath");
+    const char* b = SDL_GetBasePath();
+    Ingresso i(dati, casa, italiano);
+    i.perche(stato);
+    if (!i.da_solo({casa + "originali", (b ? std::string(b) : "") + "originali"})) {
+      if (!accogli(i, s, limite, scatto)) return;
+      italiano = i.italiano();
+    }
+  }
+  const bool nuovo = !file.empty() && !std::filesystem::exists(file + ".impostazioni") && !std::filesystem::exists(file);
+  const auto apri = [&] {                                        // se una mod fa inciampare il gioco, al secondo tentativo il catalogo le tiene tutte ferme
+    try { return std::make_unique<Gioco>(dati, file, casa); } catch (const std::exception& e) { std::fprintf(stderr, "%s\n", e.what()); return std::make_unique<Gioco>(dati, file, casa); }
+  };
+  auto g = apri();
+  if (nuovo && !italiano) g->opzione(I::lingua, 1);
+  if (seme >= 0) g->nuova(static_cast<std::uint32_t>(seme));
+  else if (g->opzione(I::avvio)) g->riprendi_automatico();
+
+  try { gira(g, apri, s, limite, scatto); } catch (const std::exception& e) {
+    const bool salva = g && g->salvagente();                     // la partita e gli annali, se si può ancora
+    throw std::runtime_error(std::string(e.what()) + (salva ? "\n\nLa partita è al sicuro: al prossimo avvio è nel menu, fra le partite di prima.\nYour game is safe: next time it is in the menu, among the earlier games." : ""));
+  }
 }
 
 }  // namespace
