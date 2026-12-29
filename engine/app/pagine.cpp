@@ -8,47 +8,67 @@
 #include <iterator>
 
 #include "app/gioco.hpp"
+#include "nucleo/utile.hpp"
 
 using namespace nucleo;
 using namespace grafica;
 
 namespace {
-std::string n(long v) { return std::to_string(v); }
-std::size_t u(int i) { return static_cast<std::size_t>(i); }
-std::string oggi() { const std::time_t t = std::time(nullptr); std::array<char, 16> b{}; std::strftime(b.data(), b.size(), "%Y-%m-%d", std::localtime(&t)); return b.data(); }
-std::string durata(long secondi) { return secondi >= 3600 ? n(secondi / 3600) + " h " + n(secondi / 60 % 60) + " min" : secondi >= 60 ? n(secondi / 60) + " min" : n(secondi) + " s"; }
+std::string oggi() {
+  const std::time_t t = std::time(nullptr);
+  std::array<char, 16> b{};
+  std::strftime(b.data(), b.size(), "%Y-%m-%d", std::localtime(&t));
+  return b.data();
+}
+std::string durata(long secondi) {
+  return secondi >= 3600 ? n(secondi / 3600) + " h " + n(secondi / 60 % 60) + " min"
+         : secondi >= 60 ? n(secondi / 60) + " min"
+                         : n(secondi) + " s";
+}
 constexpr int REGOLE = 8, CELLA = 55, COLONNE = 11;
 // nella tavolozza delle icone, un tono chiaro di ogni metallo
 constexpr std::array<Colore, 4> GRADI{37, 45, 29, 53};
-constexpr std::array<std::array<const char*, 2>, 4> NOMI_GRADI{{{"Bronzo", "Bronze"}, {"Argento", "Silver"}, {"Oro", "Gold"}, {"Platino", "Platinum"}}};
+constexpr std::array<std::array<const char*, 2>, 4> NOMI_GRADI{
+    {{"Bronzo", "Bronze"}, {"Argento", "Silver"}, {"Oro", "Gold"}, {"Platino", "Platinum"}}};
 }  // namespace
 
 // ---- Quello che resta su disco -------------------------------------------------------------------------------------
 
 void Gioco::leggi_permanenti(const std::string& guida) {
   if (!file_.empty()) {
-    leggi_resto(file_ + ".annali", {"annali e obiettivi", "records and achievements"}, [this](const std::string& s) { return annali_.leggi_testo(s); });
+    leggi_resto(file_ + ".annali", {"annali e obiettivi", "records and achievements"},
+                [this](const std::string& s) { return annali_.leggi_testo(s); });
     leggi_resto(base_ + ".impostazioni", {"impostazioni", "settings"}, [this](const std::string& s) { return imp_.leggi(s); });
     t_.italiano = imp_.di(Impostazioni::lingua) == 0;
     leggi_resto(base_ + ".ascolto", {"volumi", "volumes"}, [this](const std::string& s) {
       std::istringstream f(s);
-      std::string firma; int versione = 0; Ascolto a;
+      std::string firma;
+      int versione = 0;
+      Ascolto a;
       if (!(f >> firma >> versione) || firma != "ascolto57" || versione != 1) return false;
-      for (int& v : a.volumi) if (!(f >> v) || v < 0 || v > 10) return false;
+      for (int& v : a.volumi)
+        if (!(f >> v) || v < 0 || v > 10) return false;
       if (!(f >> a.versione >> a.modo) || a.versione < 0 || a.versione > 1 || a.modo < 0 || a.modo > 2) return false;
       ascolto_ = a;
       return true;
     });
   }
   ++annali_.avvii;
-  if (std::error_code e; !file_.empty() && std::filesystem::remove(file_ + ".interrotta", e)) avvisa(T("L’ultima volta il gioco si è interrotto: la partita è nel menu, fra le partite di prima", "The game stopped last time: your game is in the menu, among the earlier ones"));
-  if (!mod_.prudenza().empty()) avvisa(T("L’ultima volta il gioco si è fermato con le mod accese: ora sono tutte spente (", "Last time the game stopped with mods on: they are all off now (") + mod_.prudenza() + ")");
-  avvisa_rovinati();                                             // per ultimo: conta più degli altri avvisi
+  if (std::error_code e; !file_.empty() && std::filesystem::remove(file_ + ".interrotta", e))
+    avvisa(T("L’ultima volta il gioco si è interrotto: la partita è nel menu, fra le partite di prima",
+             "The game stopped last time: your game is in the menu, among the earlier ones"));
+  if (!mod_.prudenza().empty())
+    avvisa(T("L’ultima volta il gioco si è fermato con le mod accese: ora sono tutte spente (",
+             "Last time the game stopped with mods on: they are all off now (") +
+           mod_.prudenza() + ")");
+  avvisa_rovinati();  // per ultimo: conta più degli altri avvisi
   std::ifstream g(guida);
   for (std::string r; std::getline(g, r);) {
-    std::array<std::string, 3> c; std::istringstream q(r);
+    std::array<std::string, 3> c;
+    std::istringstream q(r);
     if (!std::getline(q, c[0], '\t') || !std::getline(q, c[1], '\t') || !std::getline(q, c[2])) continue;
-    for (std::size_t i = 0; i <= Catalogo::GENERI; ++i) if (c[0] == (i < Catalogo::GENERI ? Catalogo::generi()[i][0] : "inizio")) guide_[i] = {c[1], c[2]};
+    for (std::size_t i = 0; i <= Catalogo::GENERI; ++i)
+      if (c[0] == (i < Catalogo::GENERI ? Catalogo::generi()[i][0] : "inizio")) guide_[i] = {c[1], c[2]};
   }
 }
 
@@ -59,7 +79,9 @@ void Gioco::scrivi_ascolto() const {
   scrivi_resto(base_ + ".ascolto", s + " " + n(ascolto_.versione) + " " + n(ascolto_.modo) + "\n");
 }
 
-void Gioco::scrivi_annali() const { if (!file_.empty()) scrivi_resto(file_ + ".annali", annali_.scrivi()); }
+void Gioco::scrivi_annali() const {
+  if (!file_.empty()) scrivi_resto(file_ + ".annali", annali_.scrivi());
+}
 
 void Gioco::archivia() {
   if (annali_.archivia(c_, secondi_t_ / 25, oggi())) scrivi_annali();
@@ -82,14 +104,18 @@ void Gioco::sorveglia() {
   if (!p || !p->second) provato_gioco_ = nullptr;
   else if (p->second != provato_gioco_) {
     provato_gioco_ = p->second;
-    Annali::Prova q = p->first; q.lenta = std::exchange(lenta_, false);
-    annali_.segna(q); controllato_.clear(); controllo_t_ = 0;
+    Annali::Prova q = p->first;
+    q.lenta = std::exchange(lenta_, false);
+    annali_.segna(q);
+    controllato_.clear();
+    controllo_t_ = 0;
   }
   if (controllo_t_ > 0) return;
   controllo_t_ = 25;
   if (c_.stato().fase == Fase::conclusa && !annali_.archiviata(c_)) archivia();
   const auto r = raccolte();
-  std::string chiave = n(c_.stato().seme) + "/" + n(static_cast<long>(c_.stato().registro.size())) + "/" + n(static_cast<long>(annali_.storia.size()));
+  std::string chiave =
+      n(c_.stato().seme) + "/" + n(static_cast<long>(c_.stato().registro.size())) + "/" + n(static_cast<long>(annali_.storia.size()));
   for (const auto& [k, v] : r) chiave += "/" + n(v);
   for (const auto& q : annali_.primato) chiave += "/" + n(q.riuscite);
   if (chiave == controllato_) return;
@@ -99,7 +125,9 @@ void Gioco::sorveglia() {
   for (std::size_t i = 0; i < medaglie_.elenco().size(); ++i) {
     const Obiettivo& o = medaglie_.elenco()[i];
     if (annali_.ottenuti.contains(o.id) || medaglie_.valore(o, totali, primati) < o.soglia) continue;
-    annali_.ottenuti[o.id] = oggi(); annunci_.push_back(i); nuovi = true;
+    annali_.ottenuti[o.id] = oggi();
+    annunci_.push_back(i);
+    nuovi = true;
   }
   if (nuovi) scrivi_annali();
 }
@@ -124,12 +152,18 @@ int Gioco::brano_adatto(bool& chiave) const {
   if (s.fase == Fase::prova || s.fase == Fase::finale) return di("generic4");
   chiave = false;
   if (vista_ == Vista::elmer) return di("elmer");
-  if (vista_ == Vista::paese) return di(scheda_ == Scheda::roghi ? "generic2" : scheda_ == Scheda::prove || scheda_ == Scheda::ombre ? "ida" : "generic1");
+  if (vista_ == Vista::paese)
+    return di(scheda_ == Scheda::roghi ? "generic2" : scheda_ == Scheda::prove || scheda_ == Scheda::ombre ? "ida" : "generic1");
   if (vista_ != Vista::scena) return di("map");
   if (s.visita) return di("generic1");
   switch (luogo_corrente()) {
-    case 6: case 7: case 8: return di("farmers");
-    case 9: case 10: case 11: case 16: return di("generic0");
+    case 6:
+    case 7:
+    case 8: return di("farmers");
+    case 9:
+    case 10:
+    case 11:
+    case 16: return di("generic0");
     case 22: return di("military");
     case 23: return di("ida");
     case 30: return di("hospital");
@@ -144,35 +178,69 @@ void Gioco::passo_musica() {
   if (controllo_t_) --controllo_t_;
   ++secondi_t_;
   const auto p = prova_in_corso();
-  const auto pagina = vista_ == Vista::mappa || vista_ == Vista::elmer || vista_ == Vista::radio ? int{Annali::valle} : vista_ == Vista::paese ? int{Annali::paese} : vista_ != Vista::scena ? int{Annali::pagine} : c_.stato().notte ? int{Annali::notte} : c_.stato().visita ? int{Annali::visita} : int{Annali::scena};
+  const auto pagina = vista_ == Vista::mappa || vista_ == Vista::elmer || vista_ == Vista::radio ? int{Annali::valle}
+                      : vista_ == Vista::paese                                                   ? int{Annali::paese}
+                      : vista_ != Vista::scena                                                   ? int{Annali::pagine}
+                      : c_.stato().notte                                                         ? int{Annali::notte}
+                      : c_.stato().visita                                                        ? int{Annali::visita}
+                                                                                                 : int{Annali::scena};
   ++annali_.tempo[u(p ? p->first.gioco : tappa_ >= 0 ? int{Annali::volo} : pagina)];
   if (secondi_t_ % 7500 == 0) scrivi_annali();
-  if (vista_ == Vista::medaglie) { annunci_.clear(); annuncio_t_ = 0; }                              // le si sta già guardando
-  else if (foglio_ != Foglio::nessuno || vista_ == Vista::annali || vista_ == Vista::musica) {}                                     // aspetta: coprirebbe la pagina
-  else if (annuncio_t_) { if (!--annuncio_t_) annunci_.erase(annunci_.begin()); }
-  else if (!annunci_.empty() && !imp_.di(Impostazioni::annunci)) annunci_.clear();
-  else if (!annunci_.empty()) { annuncio_t_ = durata_avviso(125); suoni_.push_back("suono/elbell"); }
+  // le si sta già guardando
+  if (vista_ == Vista::medaglie) {
+    annunci_.clear();
+    annuncio_t_ = 0;
+  } else if (foglio_ != Foglio::nessuno || vista_ == Vista::annali || vista_ == Vista::musica) {
+  }  // aspetta: coprirebbe la pagina
+  else if (annuncio_t_) {
+    if (!--annuncio_t_) annunci_.erase(annunci_.begin());
+  } else if (!annunci_.empty() && !imp_.di(Impostazioni::annunci)) annunci_.clear();
+  else if (!annunci_.empty()) {
+    annuncio_t_ = durata_avviso(125);
+    suoni_.push_back("suono/elbell");
+  }
 
   const auto versione = static_cast<Musica::Versione>(ascolto_.versione);
-  if (disco_ >= 0) { musica_.suona(disco_, versione); voluto_ = -2; return; }
+  if (disco_ >= 0) {
+    musica_.suona(disco_, versione);
+    voluto_ = -2;
+    return;
+  }
   bool chiave = false;
   int b = brano_adatto(chiave);
-  if (vista_ == Vista::musica || vista_ == Vista::annali || vista_ == Vista::medaglie) { b = voluto_ == -2 ? b : voluto_; chiave = true; }      // si continua a sentire quello di prima
+  // si continua a sentire quello di prima
+  if (vista_ == Vista::musica || vista_ == Vista::annali || vista_ == Vista::medaglie) {
+    b = voluto_ == -2 ? b : voluto_;
+    chiave = true;
+  }
   if (ascolto_.modo == 2 && !chiave) b = -1;
-  if (b != voluto_) {                                             // una pagina sfogliata in fretta non cambia disco
+  if (b != voluto_) {  // una pagina sfogliata in fretta non cambia disco
     if (voluto_t_ == 0 && voluto_ != -2 && !p) voluto_t_ = 40;
     if (voluto_t_ > 0 && --voluto_t_ > 0) return;
-    voluto_ = b; silenzio_ = 0; voluto_t_ = 0;
+    voluto_ = b;
+    silenzio_ = 0;
+    voluto_t_ = 0;
   } else voluto_t_ = 0;
-  if (ascolto_.modo != 1 || b < 0) { musica_.suona(b, versione); return; }
-  if (silenzio_ > 0) { if (--silenzio_ == 0) musica_.suona(-1, versione); return; }
-  if (musica_.brano() == b && musica_.finito()) { silenzio_ = 25 * 45; return; }
+  if (ascolto_.modo != 1 || b < 0) {
+    musica_.suona(b, versione);
+    return;
+  }
+  if (silenzio_ > 0) {
+    if (--silenzio_ == 0) musica_.suona(-1, versione);
+    return;
+  }
+  if (musica_.brano() == b && musica_.finito()) {
+    silenzio_ = 25 * 45;
+    return;
+  }
   musica_.suona(b, versione, 2);
 }
 
 void Gioco::apri_pagina(Vista v) {
   if (vista_ != Vista::musica && vista_ != Vista::annali && vista_ != Vista::medaglie) da_pagina_ = vista_;
-  vista_ = v; scelta_ = 0; scorri_ = 0;
+  vista_ = v;
+  scelta_ = 0;
+  scorri_ = 0;
   suoni_.push_back("suono/click");
 }
 
@@ -188,26 +256,44 @@ void Gioco::regola(int q, int d) {
 
 std::vector<Gioco::Voce> Gioco::voci_musica() {
   std::vector<Voce> v;
-  const std::array<std::array<const char*, 2>, REGOLE> nomi{{{T("Generale", "Master"), T("Alza o abbassa tutto insieme.", "Turns everything up or down at once.")},
-      {T("Musica", "Music"), T("Solo i brani. In pausa scendono da soli.", "The pieces only. They get quieter on pause.")},
-      {T("Effetti", "Effects"), T("Spari, campanelli, porte, passi.", "Gunshots, bells, doors, footsteps.")},
-      {T("Motore", "Engine"), T("Il camion nelle sfide con Ice.", "The truck in the duels with Ice.")},
-      {T("Ambiente", "Ambience"), T("Fuoco, elica e rumori di fondo.", "Fire, propeller and background noise.")},
-      {T("Versione", "Version"), T("Amiga: gli spartiti e i campioni originali. DOS: i MIDI per la Roland MT-32, con strumenti sintetizzati dal motore.", "Amiga: the original scores and samples. DOS: the Roland MT-32 MIDI files, on instruments synthesized by the engine.")},
-      {T("Quando suona", "When it plays"), T("Sempre; due giri e poi quarantacinque secondi di silenzio; oppure solo nei minigiochi e nei momenti importanti.", "Always; twice, then forty-five seconds of silence; or only in minigames and key moments.")},
-      {T("Riporta tutto com’era", "Restore defaults"), T("Volumi, versione e modo tornano quelli di partenza.", "Volumes, version and mode go back to their defaults.")}}};
-  for (int i = 0; i < REGOLE; ++i) v.push_back({nomi[u(i)][0], nomi[u(i)][1], [this, i] { regola(i, i < VOLUMI ? (mx_ < 250 ? -1 : 1) : 1); }, CREMA});
+  const std::array<std::array<const char*, 2>, REGOLE> nomi{
+      {{T("Generale", "Master"), T("Alza o abbassa tutto insieme.", "Turns everything up or down at once.")},
+       {T("Musica", "Music"), T("Solo i brani. In pausa scendono da soli.", "The pieces only. They get quieter on pause.")},
+       {T("Effetti", "Effects"), T("Spari, campanelli, porte, passi.", "Gunshots, bells, doors, footsteps.")},
+       {T("Motore", "Engine"), T("Il camion nelle sfide con Ice.", "The truck in the duels with Ice.")},
+       {T("Ambiente", "Ambience"), T("Fuoco, elica e rumori di fondo.", "Fire, propeller and background noise.")},
+       {T("Versione", "Version"),
+        T("Amiga: gli spartiti e i campioni originali. DOS: i MIDI per la Roland MT-32, con strumenti sintetizzati dal motore.",
+          "Amiga: the original scores and samples. DOS: the Roland MT-32 MIDI files, on instruments synthesized by the engine.")},
+       {T("Quando suona", "When it plays"),
+        T("Sempre; due giri e poi quarantacinque secondi di silenzio; oppure solo nei minigiochi e nei momenti importanti.",
+          "Always; twice, then forty-five seconds of silence; or only in minigames and key moments.")},
+       {T("Riporta tutto com’era", "Restore defaults"),
+        T("Volumi, versione e modo tornano quelli di partenza.", "Volumes, version and mode go back to their defaults.")}}};
+  for (int i = 0; i < REGOLE; ++i)
+    v.push_back({nomi[u(i)][0], nomi[u(i)][1], [this, i] { regola(i, i < VOLUMI ? (mx_ < 250 ? -1 : 1) : 1); }, CREMA});
   for (int i = 0; i < Musica::BRANI; ++i) {
     const auto& b = Musica::brani()[u(i)];
-    v.push_back({T(b.it, b.en), T(b.dove, b.where) + std::string(ascolto_.versione == Musica::dos && !musica_.ha(i, Musica::dos) ? T(". Solo su Amiga", ". Amiga only") : ""), [this, i] { disco_ = disco_ == i ? -1 : i; }, CREMA});
+    v.push_back(
+        {T(b.it, b.en),
+         T(b.dove, b.where) +
+             std::string(ascolto_.versione == Musica::dos && !musica_.ha(i, Musica::dos) ? T(". Solo su Amiga", ". Amiga only") : ""),
+         [this, i] { disco_ = disco_ == i ? -1 : i; }, CREMA});
   }
   return v;
 }
 
 void Gioco::premi_musica(Tasto k) {
   constexpr int TUTTE = REGOLE + Musica::BRANI;
-  if (k == Tasto::esc || k == Tasto::musica) { vista_ = da_pagina_; scelta_ = 0; return; }
-  if (k == Tasto::annali || k == Tasto::obiettivi) { apri_pagina(k == Tasto::annali ? Vista::annali : Vista::medaglie); return; }
+  if (k == Tasto::esc || k == Tasto::musica) {
+    vista_ = da_pagina_;
+    scelta_ = 0;
+    return;
+  }
+  if (k == Tasto::annali || k == Tasto::obiettivi) {
+    apri_pagina(k == Tasto::annali ? Vista::annali : Vista::medaglie);
+    return;
+  }
   if (k == Tasto::giu) scelta_ = (scelta_ + 1) % TUTTE;
   if (k == Tasto::su) scelta_ = (scelta_ + TUTTE - 1) % TUTTE;
   if (k == Tasto::mappa) scelta_ = scelta_ < REGOLE ? REGOLE + std::max(0, musica_.brano()) : 0;
@@ -220,7 +306,10 @@ void Gioco::premi_musica(Tasto k) {
 
 void Gioco::vista_musica(Tela& t) {
   titolo(t, T("Musica e suoni", "Music and sound"));
-  zone_.back().fai = [this] { vista_ = da_pagina_; scelta_ = 0; };
+  zone_.back().fai = [this] {
+    vista_ = da_pagina_;
+    scelta_ = 0;
+  };
   const auto v = voci_musica();
   scelta_ = std::clamp(scelta_, 0, static_cast<int>(v.size()) - 1);
   constexpr int X = 16, W = 440, D = 480, DW = 464;
@@ -229,16 +318,30 @@ void Gioco::vista_musica(Tela& t) {
     bottone(t, X, y, W, 26, v[u(i)], i, false);
     if (i < VOLUMI) {
       const int q = ascolto_.volumi[u(i)];
-      for (int k = 0; k < 10; ++k) { const int h = 5 + k; t.rettangolo(X + 176 + k * 19, y + 20 - h, 15, h, k < q ? (k < 8 ? ACQUA : AMBRA) : BORDO); }
+      for (int k = 0; k < 10; ++k) {
+        const int h = 5 + k;
+        t.rettangolo(X + 176 + k * 19, y + 20 - h, 15, h, k < q ? (k < 8 ? ACQUA : AMBRA) : BORDO);
+      }
       medio_.a_destra(t, X + W - 12, y + 5, q ? n(q) : std::string(T("muto", "mute")), q ? CREMA : ROSSO);
-    } else if (i < REGOLE - 1) medio_.a_destra(t, X + W - 12, y + 5, i == VOLUMI ? (ascolto_.versione ? T("DOS, Roland MT-32", "DOS, Roland MT-32") : T("Amiga, Aegis Sonix", "Amiga, Aegis Sonix")) : ascolto_.modo == 0 ? T("sempre", "always") : ascolto_.modo == 1 ? T("con pause", "with breaks") : T("scene chiave", "key scenes"), AMBRA);
+    } else if (i < REGOLE - 1)
+      medio_.a_destra(
+          t, X + W - 12, y + 5,
+          i == VOLUMI ? (ascolto_.versione ? T("DOS, Roland MT-32", "DOS, Roland MT-32") : T("Amiga, Aegis Sonix", "Amiga, Aegis Sonix"))
+          : ascolto_.modo == 0 ? T("sempre", "always")
+          : ascolto_.modo == 1 ? T("con pause", "with breaks")
+                               : T("scene chiave", "key scenes"),
+          AMBRA);
   }
   piccolo_.paragrafo(t, X, 302, W, v[u(scelta_)].nota, SPENTO, 3);
   // quello che si sta sentendo: titolo, onda, una lancetta per canale
   const int b = musica_.brano();
-  t.rettangolo(X, 350, W, 174, BUIO); t.cornice(X, 350, W, 174, BORDO);
+  t.rettangolo(X, 350, W, 174, BUIO);
+  t.cornice(X, 350, W, 174, BORDO);
   medio_.scrivi(t, X + 12, 358, b < 0 ? T("Silenzio", "Silence") : T(Musica::brani()[u(b)].it, Musica::brani()[u(b)].en), AMBRA);
-  if (b >= 0) { const long s = static_cast<long>(musica_.secondi()); piccolo_.a_destra(t, X + W - 12, 360, n(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + n(s % 60), SPENTO); }
+  if (b >= 0) {
+    const long s = static_cast<long>(musica_.secondi());
+    piccolo_.a_destra(t, X + W - 12, 360, n(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + n(s % 60), SPENTO);
+  }
   const auto& o = musica_.onda();
   t.rettangolo(X + 12, 420, W - 24, 1, BORDO);
   int prima = 420;
@@ -250,18 +353,27 @@ void Gioco::vista_musica(Tela& t) {
   const int canali = ascolto_.versione == Musica::dos && musica_.ha(b, Musica::dos) ? 12 : 4, largo = (W - 24) / canali;
   for (int c = 0; c < canali; ++c) {
     const int k = std::clamp(static_cast<int>(musica_.livelli()[u(c)] * (canali == 4 ? 26 : 60)), 0, 12);
-    for (int j = 0; j < 12; ++j) t.rettangolo(X + 12 + c * largo, 514 - j * 4, largo - 4, 3, j < k ? (j < 8 ? VERDE : j < 10 ? AMBRA : ROSSO) : TASTO);
+    for (int j = 0; j < 12; ++j)
+      t.rettangolo(X + 12 + c * largo, 514 - j * 4, largo - 4, 3, j < k ? (j < 8 ? VERDE : j < 10 ? AMBRA : ROSSO) : TASTO);
   }
   // il giradischi
   medio_.scrivi(t, D, 54, T("Giradischi", "Jukebox"), AMBRA);
-  piccolo_.a_destra(t, D + DW, 56, disco_ < 0 ? T("la musica segue la scena", "music follows the scene") : T("di nuovo {Invio}: torna alla scena", "{Enter} again: back to the scene"), SPENTO);
+  piccolo_.a_destra(t, D + DW, 56,
+                    disco_ < 0 ? T("la musica segue la scena", "music follows the scene")
+                               : T("di nuovo {Invio}: torna alla scena", "{Enter} again: back to the scene"),
+                    SPENTO);
   for (int i = 0; i < Musica::BRANI; ++i) {
     const int y = 76 + i * 26;
     const bool solo = ascolto_.versione == Musica::dos && !musica_.ha(i, Musica::dos);
     Voce q = v[u(REGOLE + i)];
-    if (disco_ == i) q.tinta = AMBRA; else if (solo) q.tinta = SPENTO;
+    if (disco_ == i) q.tinta = AMBRA;
+    else if (solo) q.tinta = SPENTO;
     bottone(t, D, y, DW, 23, q, REGOLE + i, false);
-    if (b == i) for (int k = 0; k < 3; ++k) { const int h = 3 + (battito_ / 3 + k * 5) % 9; t.rettangolo(D + DW - 20 + k * 5, y + 17 - h, 3, h, VERDE); }
+    if (b == i)
+      for (int k = 0; k < 3; ++k) {
+        const int h = 3 + (battito_ / 3 + k * 5) % 9;
+        t.rettangolo(D + DW - 20 + k * 5, y + 17 - h, 3, h, VERDE);
+      }
     piccolo_.a_destra(t, D + DW - 28, y + 5, q.nota, SPENTO);
   }
 }
@@ -269,8 +381,15 @@ void Gioco::vista_musica(Tela& t) {
 // ---- Gli annali ----------------------------------------------------------------------------------------------------
 
 void Gioco::premi_annali(Tasto k) {
-  if (k == Tasto::esc || k == Tasto::annali || k == Tasto::invio) { vista_ = da_pagina_; scelta_ = 0; return; }
-  if (k == Tasto::musica || k == Tasto::obiettivi) { apri_pagina(k == Tasto::musica ? Vista::musica : Vista::medaglie); return; }
+  if (k == Tasto::esc || k == Tasto::annali || k == Tasto::invio) {
+    vista_ = da_pagina_;
+    scelta_ = 0;
+    return;
+  }
+  if (k == Tasto::musica || k == Tasto::obiettivi) {
+    apri_pagina(k == Tasto::musica ? Vista::musica : Vista::medaglie);
+    return;
+  }
   const int prima = linguetta_;
   if (k == Tasto::destra || k == Tasto::mappa) linguetta_ = (linguetta_ + 1) % 5;
   if (k == Tasto::sinistra) linguetta_ = (linguetta_ + 4) % 5;
@@ -282,10 +401,22 @@ void Gioco::premi_annali(Tasto k) {
 
 void Gioco::vista_annali(Tela& t) {
   titolo(t, T("Annali e statistiche", "Records and statistics"));
-  zone_.back().fai = [this] { vista_ = da_pagina_; scelta_ = 0; };
-  const std::array<const char*, 5> nomi{T("Questa pellicola", "This reel"), T("Tutte le pellicole", "All reels"), T("Totali e primati", "Totals and records"), T("Minigiochi", "Minigames"), T("Il tuo tempo", "Your time")};
+  zone_.back().fai = [this] {
+    vista_ = da_pagina_;
+    scelta_ = 0;
+  };
+  const std::array<const char*, 5> nomi{T("Questa pellicola", "This reel"), T("Tutte le pellicole", "All reels"),
+                                        T("Totali e primati", "Totals and records"), T("Minigiochi", "Minigames"),
+                                        T("Il tuo tempo", "Your time")};
   for (int i = 0; i < 5; ++i) {
-    bottone(t, 16 + i * 187, 50, 180, 24, {n(i + 1) + " " + nomi[u(i)], "", [this, i] { linguetta_ = i; scorri_ = 0; }, i == linguetta_ ? AMBRA : CREMA}, -1, false);
+    bottone(t, 16 + i * 187, 50, 180, 24,
+            {n(i + 1) + " " + nomi[u(i)], "",
+             [this, i] {
+               linguetta_ = i;
+               scorri_ = 0;
+             },
+             i == linguetta_ ? AMBRA : CREMA},
+            -1, false);
     if (i == linguetta_) t.rettangolo(16 + i * 187, 74, 180, 2, AMBRA);
   }
   switch (linguetta_) {
@@ -302,39 +433,86 @@ void Gioco::annali_giorni(Tela& t) {
   const Stato& s = c_.stato();
   if (giornate_n_ != s.registro.size() || giornate_di_ != Annali::impronta(s.registro, s.seme, ~std::size_t{0})) {
     giornate_ = Annali::giornate(a_.orari(), c_);
-    giornate_n_ = s.registro.size(); giornate_di_ = Annali::impronta(s.registro, s.seme, ~std::size_t{0});
+    giornate_n_ = s.registro.size();
+    giornate_di_ = Annali::impronta(s.registro, s.seme, ~std::size_t{0});
   }
-  medio_.scrivi(t, 16, 84, T("Pellicola ", "Reel ") + n(s.seme) + " · " + T("giorno ", "day ") + n(s.giorno + 1) + "/15 · " + n(static_cast<long>(s.registro.size())) + T(" scelte", " choices") + " · " + durata(secondi_t_ / 25), CREMA);
+  medio_.scrivi(t, 16, 84,
+                T("Pellicola ", "Reel ") + n(s.seme) + " · " + T("giorno ", "day ") + n(s.giorno + 1) + "/15 · " +
+                    n(static_cast<long>(s.registro.size())) + T(" scelte", " choices") + " · " + durata(secondi_t_ / 25),
+                CREMA);
   medio_.a_destra(t, LARGO - 16, 84, T("Punteggio: ", "Score: ") + n(Annali::punti(c_)), AMBRA);
-  if (giornate_.empty()) { medio_.al_centro(t, LARGO / 2, 260, T("Le curve cominciano dalla prima scelta.", "The charts start with your first choice."), SPENTO); return; }
+  if (giornate_.empty()) {
+    medio_.al_centro(t, LARGO / 2, 260, T("Le curve cominciano dalla prima scelta.", "The charts start with your first choice."), SPENTO);
+    return;
+  }
   using G = Annali::Giornata;
-  struct Linea { std::string nome; Colore tinta; std::function<int(const G&)> f; };
-  struct Riquadro { const char* nome; bool barre; int minimo; std::vector<Linea> linee; };
+  struct Linea {
+    std::string nome;
+    Colore tinta;
+    std::function<int(const G&)> f;
+  };
+  struct Riquadro {
+    const char* nome;
+    bool barre;
+    int minimo;
+    std::vector<Linea> linee;
+  };
   const std::array<Riquadro, 6> r{{
-      {T("Distretti", "Districts"), false, 4, {{area(0), ACQUA, [](const G& g) { return g.distretti[0]; }}, {area(1), AMBRA, [](const G& g) { return g.distretti[1]; }}, {area(2), VIOLA, [](const G& g) { return g.distretti[2]; }}}},
+      {T("Distretti", "Districts"),
+       false,
+       4,
+       {{area(0), ACQUA, [](const G& g) { return g.distretti[0]; }},
+        {area(1), AMBRA, [](const G& g) { return g.distretti[1]; }},
+        {area(2), VIOLA, [](const G& g) { return g.distretti[2]; }}}},
       {T("Danni della notte", "Night damage"), true, 3, {{T("punti persi", "points lost"), ROSSO, [](const G& g) { return g.danno; }}}},
-      {T("Fiducia e cariche", "Trust and charges"), false, 10, {{T("fiducia", "trust"), ACQUA, [](const G& g) { return g.fiducia; }}, {T("cariche", "charges"), AMBRA, [](const G& g) { return g.cariche; }}}},
-      {T("Emergenze", "Emergencies"), true, 3, {{T("risolte", "solved"), VERDE, [](const G& g) { return g.emergenze; }}, {T("perse", "lost"), ROSSO, [](const G& g) { return g.perse; }}}},
+      {T("Fiducia e cariche", "Trust and charges"),
+       false,
+       10,
+       {{T("fiducia", "trust"), ACQUA, [](const G& g) { return g.fiducia; }},
+        {T("cariche", "charges"), AMBRA, [](const G& g) { return g.cariche; }}}},
+      {T("Emergenze", "Emergencies"),
+       true,
+       3,
+       {{T("risolte", "solved"), VERDE, [](const G& g) { return g.emergenze; }},
+        {T("perse", "lost"), ROSSO, [](const G& g) { return g.perse; }}}},
       {T("Minuti al volante", "Minutes at the wheel"), true, 60, {{T("minuti", "minutes"), AMBRA, [](const G& g) { return g.minuti; }}}},
-      {T("Il paese", "The town"), false, 10, {{T("umore", "mood"), VERDE, [](const G& g) { return g.umore; }}, {T("tensione", "tension"), ROSSO, [](const G& g) { return g.tensione; }}}},
+      {T("Il paese", "The town"),
+       false,
+       10,
+       {{T("umore", "mood"), VERDE, [](const G& g) { return g.umore; }},
+        {T("tensione", "tension"), ROSSO, [](const G& g) { return g.tensione; }}}},
   }};
   constexpr int W = 300, H = 192, PASSO = 17;
   int giorno = -1;
-  for (int q = 0; q < 6; ++q) { const int px = 16 + q % 3 * 314 + 32, py = 110 + q / 3 * 206; if (mx_ >= px && mx_ < px + 15 * PASSO && my_ >= py && my_ < py + H) giorno = (mx_ - px) / PASSO; }
+  for (int q = 0; q < 6; ++q) {
+    const int px = 16 + q % 3 * 314 + 32, py = 110 + q / 3 * 206;
+    if (mx_ >= px && mx_ < px + 15 * PASSO && my_ >= py && my_ < py + H) giorno = (mx_ - px) / PASSO;
+  }
   if (giorno >= static_cast<int>(giornate_.size())) giorno = -1;
   for (int q = 0; q < 6; ++q) {
     const Riquadro& k = r[u(q)];
     const int X = 16 + q % 3 * 314, Y = 110 + q / 3 * 206, fondo = Y + H - 24, alto = H - 70, px = X + 32;
-    t.rettangolo(X, Y, W, H, BUIO); t.cornice(X, Y, W, H, BORDO);
+    t.rettangolo(X, Y, W, H, BUIO);
+    t.cornice(X, Y, W, H, BORDO);
     medio_.scrivi(t, X + 8, Y + 5, k.nome, CREMA);
     int massimo = k.minimo, minimo = 0;
-    for (const auto& g : giornate_) for (const auto& l : k.linee) { massimo = std::max(massimo, l.f(g)); minimo = std::min(minimo, l.f(g)); }
+    for (const auto& g : giornate_)
+      for (const auto& l : k.linee) {
+        massimo = std::max(massimo, l.f(g));
+        minimo = std::min(minimo, l.f(g));
+      }
     const auto dove = [&](int v) { return fondo - (v - minimo) * alto / std::max(1, massimo - minimo); };
-    for (const int v : {minimo, massimo}) { t.rettangolo(px, dove(v), 15 * PASSO, 1, TASTO_VIVO); piccolo_.a_destra(t, px - 5, dove(v) - 7, n(v), SPENTO); }
+    for (const int v : {minimo, massimo}) {
+      t.rettangolo(px, dove(v), 15 * PASSO, 1, TASTO_VIVO);
+      piccolo_.a_destra(t, px - 5, dove(v) - 7, n(v), SPENTO);
+    }
     if (minimo < 0) t.rettangolo(px, dove(0), 15 * PASSO, 1, BORDO);
     int lx = X + 8;
     const auto& mostrata = giornate_[giorno < 0 ? giornate_.size() - 1 : u(giorno)];
-    for (const auto& l : k.linee) { t.rettangolo(lx, Y + 29, 7, 7, l.tinta); lx = piccolo_.scrivi(t, lx + 10, Y + 25, l.nome + " " + n(l.f(mostrata)), giorno < 0 ? SPENTO : CREMA) + 7; }
+    for (const auto& l : k.linee) {
+      t.rettangolo(lx, Y + 29, 7, 7, l.tinta);
+      lx = piccolo_.scrivi(t, lx + 10, Y + 25, l.nome + " " + n(l.f(mostrata)), giorno < 0 ? SPENTO : CREMA) + 7;
+    }
     if (giorno >= 0) t.rettangolo(px + giorno * PASSO, Y + 44, PASSO, fondo - Y - 43, TASTO);
     const int m = static_cast<int>(k.linee.size());
     for (int j = 0; j < m; ++j) {
@@ -342,10 +520,13 @@ void Gioco::annali_giorni(Tela& t) {
       for (int i = 0; i < static_cast<int>(giornate_.size()); ++i) {
         const int y = dove(k.linee[u(j)].f(giornate_[u(i)])), x = px + i * PASSO;
         const Colore c = k.linee[u(j)].tinta;
-        if (k.barre) { const int w = (PASSO - 3) / m; if (fondo > y) t.rettangolo(x + 1 + j * w, y, w - (m > 1), fondo - y, c); }
-        else {                                                     // linee sovrapposte: ognuna un pixel più in basso, così si vedono tutte
+        if (k.barre) {
+          const int w = (PASSO - 3) / m;
+          if (fondo > y) t.rettangolo(x + 1 + j * w, y, w - (m > 1), fondo - y, c);
+        } else {  // linee sovrapposte: ognuna un pixel più in basso, così si vedono tutte
           const int yy = y + j * 2 - m + 1;
-          if (i) for (int a = 0; a <= PASSO; ++a) t.rettangolo(x + PASSO / 2 - PASSO + a, py + (yy - py) * a / PASSO, 1, 2, c);
+          if (i)
+            for (int a = 0; a <= PASSO; ++a) t.rettangolo(x + PASSO / 2 - PASSO + a, py + (yy - py) * a / PASSO, 1, 2, c);
           t.rettangolo(x + PASSO / 2 - 2, yy - 1, 5, 4, c);
           py = yy;
         }
@@ -354,55 +535,98 @@ void Gioco::annali_giorni(Tela& t) {
     t.rettangolo(px, fondo, 15 * PASSO, 1, BORDO);
     for (const int i : {0, 4, 9, 14}) piccolo_.al_centro(t, px + i * PASSO + PASSO / 2, fondo + 5, n(i + 1), i == giorno ? CREMA : SPENTO);
   }
-  piccolo_.scrivi(t, 16, 519, giorno < 0 ? std::string(T("Passa il mouse su un giorno per leggerlo in tutti i riquadri.", "Hover over a day to read it in every chart.")) : T("Giorno ", "Day ") + n(giorno + 1) + ": " + n(giornate_[u(giorno)].scelte) + T(" scelte.", " choices."), SPENTO);
+  piccolo_.scrivi(t, 16, 519,
+                  giorno < 0 ? std::string(T("Passa il mouse su un giorno per leggerlo in tutti i riquadri.",
+                                             "Hover over a day to read it in every chart."))
+                             : T("Giorno ", "Day ") + n(giorno + 1) + ": " + n(giornate_[u(giorno)].scelte) + T(" scelte.", " choices."),
+                  SPENTO);
 }
 
 void Gioco::annali_storia(Tela& t) {
   const auto& v = annali_.storia;
-  long finite = 0; int meglio = 0;
-  for (const auto& p : v) { finite += p.finale >= 0; if (p.finale >= 0) meglio = std::max(meglio, p.punti); }
-  medio_.scrivi(t, 16, 84, T("Finite: ", "Finished: ") + n(finite) + "   " + T("Lasciate a metà: ", "Left unfinished: ") + n(static_cast<long>(v.size()) - finite), CREMA);
-  if (v.empty()) { medio_.al_centro(t, LARGO / 2, 260, T("Qui restano tutte le pellicole che finisci o lasci a metà.", "Every reel you finish or leave unfinished is kept here."), SPENTO); return; }
+  long finite = 0;
+  int meglio = 0;
+  for (const auto& p : v) {
+    finite += p.finale >= 0;
+    if (p.finale >= 0) meglio = std::max(meglio, p.punti);
+  }
+  medio_.scrivi(t, 16, 84,
+                T("Finite: ", "Finished: ") + n(finite) + "   " + T("Lasciate a metà: ", "Left unfinished: ") +
+                    n(static_cast<long>(v.size()) - finite),
+                CREMA);
+  if (v.empty()) {
+    medio_.al_centro(
+        t, LARGO / 2, 260,
+        T("Qui restano tutte le pellicole che finisci o lasci a metà.", "Every reel you finish or leave unfinished is kept here."), SPENTO);
+    return;
+  }
   constexpr int RIGHE = 20;
   scorri_ = std::clamp(scorri_, 0, std::max(0, static_cast<int>(v.size()) - RIGHE));
   constexpr std::array<int, 10> A{16, 112, 200, 452, 508, 596, 668, 740, 806, 944};
-  const std::array<const char*, 10> capi{T("Data", "Date"), T("Pellicola", "Reel"), T("Finale", "Ending"), T("Giorno", "Day"), T("Notti", "Nights"), T("Distretti", "Districts"), T("Fiducia", "Trust"), T("Nastri", "Tapes"), T("Punti", "Score"), T("Tempo", "Time")};
-  for (std::size_t i = 0; i < A.size(); ++i) if (i < 3) piccolo_.scrivi(t, A[i], 108, capi[i], AMBRA); else piccolo_.a_destra(t, A[i], 108, capi[i], AMBRA);
+  const std::array<const char*, 10> capi{T("Data", "Date"),    T("Pellicola", "Reel"),      T("Finale", "Ending"), T("Giorno", "Day"),
+                                         T("Notti", "Nights"), T("Distretti", "Districts"), T("Fiducia", "Trust"), T("Nastri", "Tapes"),
+                                         T("Punti", "Score"),  T("Tempo", "Time")};
+  for (std::size_t i = 0; i < A.size(); ++i)
+    if (i < 3) piccolo_.scrivi(t, A[i], 108, capi[i], AMBRA);
+    else piccolo_.a_destra(t, A[i], 108, capi[i], AMBRA);
   t.rettangolo(16, 124, LARGO - 32, 1, BORDO);
   for (int k = 0; k < RIGHE && k + scorri_ < static_cast<int>(v.size()); ++k) {
     const auto& p = v[v.size() - 1 - u(k + scorri_)];
     const int y = 129 + k * 19;
     if (k % 2) t.rettangolo(12, y - 2, LARGO - 24, 19, BUIO);
     const Colore c = p.finale < 0 ? SPENTO : p.punti == meglio ? AMBRA : CREMA;
-    piccolo_.scrivi(t, A[0], y, p.data, c); piccolo_.scrivi(t, A[1], y, n(p.seme), c);
-    piccolo_.scrivi(t, A[2], y, p.finale < 0 ? T("lasciata a metà", "left unfinished") : p.segreto ? T("La quarta bobina", "The Fourth Reel") : x("fine." + n(p.finale) + ".t"), c);
-    const std::array<std::string, 7> q{n(p.giorno + 1), n(p.notti), n(p.distretti) + "/12", n(p.fiducia), n(p.nastri) + "/3", n(p.punti), durata(p.secondi)};
+    piccolo_.scrivi(t, A[0], y, p.data, c);
+    piccolo_.scrivi(t, A[1], y, n(p.seme), c);
+    piccolo_.scrivi(t, A[2], y,
+                    p.finale < 0 ? T("lasciata a metà", "left unfinished")
+                    : p.segreto  ? T("La quarta bobina", "The Fourth Reel")
+                                 : x("fine." + n(p.finale) + ".t"),
+                    c);
+    const std::array<std::string, 7> q{n(p.giorno + 1),    n(p.notti), n(p.distretti) + "/12", n(p.fiducia),
+                                       n(p.nastri) + "/3", n(p.punti), durata(p.secondi)};
     for (std::size_t i = 0; i < q.size(); ++i) piccolo_.a_destra(t, A[i + 3], y, q[i], c);
   }
-  if (static_cast<int>(v.size()) > RIGHE) piccolo_.a_destra(t, LARGO - 16, 520, T("Frecce su e giù: scorri", "Up and down arrows: scroll"), SPENTO);
+  if (static_cast<int>(v.size()) > RIGHE)
+    piccolo_.a_destra(t, LARGO - 16, 520, T("Frecce su e giù: scorri", "Up and down arrows: scroll"), SPENTO);
 }
 
 void Gioco::annali_totali(Tela& t) {
   const auto r = raccolte();
   const auto tot = annali_.totali(c_, r), una = annali_.primati(c_, r);
-  const auto di = [](const Annali::Conto& c, const char* k) { const auto i = c.find(k); return i == c.end() ? 0L : i->second; };
+  const auto di = [](const Annali::Conto& c, const char* k) {
+    const auto i = c.find(k);
+    return i == c.end() ? 0L : i->second;
+  };
   constexpr int W = 296, PASSO = 316, CIMA = 100;
   int px = 16, y = CIMA;
-  const auto capo = [&] { piccolo_.a_destra(t, px + W - 62, 82, T("in tutto", "in all"), SPENTO); piccolo_.a_destra(t, px + W, 82, T("primato", "best"), SPENTO); };
+  const auto capo = [&] {
+    piccolo_.a_destra(t, px + W - 62, 82, T("in tutto", "in all"), SPENTO);
+    piccolo_.a_destra(t, px + W, 82, T("primato", "best"), SPENTO);
+  };
   capo();
   int gruppo = -1;
   std::vector<std::pair<int, int>> altezze;
   for (const auto& m : Annali::misure()) {
     if (m.gruppo < 0) continue;
     if (m.gruppo != gruppo) {
-      const auto quante = std::count_if(Annali::misure().begin(), Annali::misure().end(), [&](const auto& q) { return q.gruppo == m.gruppo; });
-      if (y > CIMA && y + 20 + std::min<int>(2, static_cast<int>(quante)) * 15 > ALTO - 8) { px += PASSO; y = CIMA; capo(); }
+      const auto quante =
+          std::count_if(Annali::misure().begin(), Annali::misure().end(), [&](const auto& q) { return q.gruppo == m.gruppo; });
+      if (y > CIMA && y + 20 + std::min<int>(2, static_cast<int>(quante)) * 15 > ALTO - 8) {
+        px += PASSO;
+        y = CIMA;
+        capo();
+      }
       gruppo = m.gruppo;
       if (y > CIMA) y += 5;
       piccolo_.scrivi(t, px, y, T(Annali::gruppi()[u(gruppo)][0], Annali::gruppi()[u(gruppo)][1]), AMBRA);
-      t.rettangolo(px, y + 15, W, 1, BORDO); y += 18;
+      t.rettangolo(px, y + 15, W, 1, BORDO);
+      y += 18;
     }
-    if (y + 15 > ALTO - 6) { px += PASSO; y = CIMA; capo(); }
+    if (y + 15 > ALTO - 6) {
+      px += PASSO;
+      y = CIMA;
+      capo();
+    }
     const long a = di(tot, m.chiave), b = di(una, m.chiave);
     piccolo_.scrivi(t, px, y, T(m.it, m.en), a || b ? CREMA : BORDO);
     if (!m.massimo) piccolo_.a_destra(t, px + W - 62, y, n(a), a ? CREMA : BORDO);
@@ -413,8 +637,11 @@ void Gioco::annali_totali(Tela& t) {
 
 void Gioco::annali_giochi(Tela& t) {
   constexpr std::array<int, 6> A{16, 262, 336, 410, 484, 558};
-  const std::array<const char*, 6> capi{T("Minigioco", "Minigame"), T("Prove", "Tries"), T("Riuscite", "Won"), "%", T("Migliore", "Best"), T("Serie", "Streak")};
-  for (std::size_t i = 0; i < A.size(); ++i) if (i) piccolo_.a_destra(t, A[i], 88, capi[i], AMBRA); else piccolo_.scrivi(t, A[i], 88, capi[i], AMBRA);
+  const std::array<const char*, 6> capi{T("Minigioco", "Minigame"), T("Prove", "Tries"), T("Riuscite", "Won"), "%",
+                                        T("Migliore", "Best"),      T("Serie", "Streak")};
+  for (std::size_t i = 0; i < A.size(); ++i)
+    if (i) piccolo_.a_destra(t, A[i], 88, capi[i], AMBRA);
+    else piccolo_.scrivi(t, A[i], 88, capi[i], AMBRA);
   piccolo_.scrivi(t, 590, 88, T("Le ultime quaranta, voto da 0 a 100", "The last forty, scored 0 to 100"), AMBRA);
   t.rettangolo(16, 104, LARGO - 32, 1, BORDO);
   for (int g = 0; g < Annali::GIOCHI; ++g) {
@@ -423,20 +650,31 @@ void Gioco::annali_giochi(Tela& t) {
     if (g % 2) t.rettangolo(12, y - 4, LARGO - 24, 49, BUIO);
     const Colore c = p.prove ? CREMA : BORDO;
     medio_.scrivi(t, A[0], y + 12, T(Annali::giochi()[u(g)][0], Annali::giochi()[u(g)][1]), c);
-    const std::array<std::string, 5> q{n(p.prove), n(p.riuscite), p.prove ? n(p.riuscite * 100L / p.prove) : "–", p.riuscite ? n(p.migliore) : "–", n(p.serie) + " / " + n(p.serie_migliore)};
+    const std::array<std::string, 5> q{n(p.prove), n(p.riuscite), p.prove ? n(p.riuscite * 100L / p.prove) : "–",
+                                       p.riuscite ? n(p.migliore) : "–", n(p.serie) + " / " + n(p.serie_migliore)};
     for (std::size_t i = 0; i < q.size(); ++i) medio_.a_destra(t, A[i + 1], y + 12, q[i], c);
-    if (const auto& l = annali_.lente[u(g)]; l.prove) piccolo_.scrivi(t, A[0], y + 29, T("al rallentatore: ", "in slow motion: ") + n(l.riuscite) + T(" su ", " of ") + n(l.prove) + (l.riuscite ? T(", migliore ", ", best ") + n(l.migliore) : ""), VIOLA);
+    if (const auto& l = annali_.lente[u(g)]; l.prove)
+      piccolo_.scrivi(t, A[0], y + 29,
+                      T("al rallentatore: ", "in slow motion: ") + n(l.riuscite) + T(" su ", " of ") + n(l.prove) +
+                          (l.riuscite ? T(", migliore ", ", best ") + n(l.migliore) : ""),
+                      VIOLA);
     std::vector<Annali::Prova> v;
-    for (auto i = annali_.prove.rbegin(); i != annali_.prove.rend() && v.size() < 40; ++i) if (i->gioco == g) v.push_back(*i);
+    for (auto i = annali_.prove.rbegin(); i != annali_.prove.rend() && v.size() < 40; ++i)
+      if (i->gioco == g) v.push_back(*i);
     t.rettangolo(590, y + 38, 40 * 9 - 6, 1, BORDO);
-    for (std::size_t i = 0; i < v.size(); ++i) {                   // la più recente a destra; in basso un puntino vuoto per quelle libere
+    for (std::size_t i = 0; i < v.size(); ++i) {  // la più recente a destra; in basso un puntino vuoto per quelle libere
       const auto& e = v[v.size() - 1 - i];
       const int h = e.esito == 1 ? 6 + e.valore * 30 / 100 : 4;
       t.rettangolo(590 + static_cast<int>(i) * 9, y + 38 - h, 6, h, e.lenta ? VIOLA : e.esito == 1 ? VERDE : e.esito == 2 ? AMBRA : ROSSO);
       if (e.libera) t.rettangolo(592 + static_cast<int>(i) * 9, y + 40, 2, 2, SPENTO);
     }
   }
-  piccolo_.scrivi(t, 16, 515, T("Verde riuscita, giallo pari, rosso persa. Viola: al rallentatore, fuori dai primati. Il puntino segna le partite libere. Serie: di adesso e migliore.", "Green won, yellow draw, red lost. Purple: slow motion, not counted as bests. A dot marks free play. Streak: current and best."), SPENTO);
+  piccolo_.scrivi(
+      t, 16, 515,
+      T("Verde riuscita, giallo pari, rosso persa. Viola: al rallentatore, fuori dai primati. Il puntino segna le partite libere. Serie: "
+        "di adesso e migliore.",
+        "Green won, yellow draw, red lost. Purple: slow motion, not counted as bests. A dot marks free play. Streak: current and best."),
+      SPENTO);
 }
 
 void Gioco::annali_tempo(Tela& t) {
@@ -444,11 +682,15 @@ void Gioco::annali_tempo(Tela& t) {
   long tutto = 0;
   for (int i = 0; i < Annali::ATTIVITA; ++i) {
     const auto& nome = i < Annali::GIOCHI ? Annali::giochi()[u(i)] : Annali::attivita()[u(i - Annali::GIOCHI)];
-    v.emplace_back(annali_.tempo[u(i)] / 25, T(nome[0], nome[1])); tutto += annali_.tempo[u(i)] / 25;
+    v.emplace_back(annali_.tempo[u(i)] / 25, T(nome[0], nome[1]));
+    tutto += annali_.tempo[u(i)] / 25;
   }
   std::stable_sort(v.begin(), v.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
   medio_.scrivi(t, 16, 86, T("In tutto: ", "In all: ") + durata(tutto), AMBRA);
-  medio_.a_destra(t, LARGO - 16, 86, T("Avvii ", "Launches ") + n(annali_.avvii) + "   " + T("Tasti ", "Keys ") + n(annali_.tasti) + "   " + T("Clic ", "Clicks ") + n(annali_.clic), CREMA);
+  medio_.a_destra(t, LARGO - 16, 86,
+                  T("Avvii ", "Launches ") + n(annali_.avvii) + "   " + T("Tasti ", "Keys ") + n(annali_.tasti) + "   " +
+                      T("Clic ", "Clicks ") + n(annali_.clic),
+                  CREMA);
   const long massimo = std::max(1L, v.front().first);
   for (std::size_t i = 0; i < v.size(); ++i) {
     const int y = 116 + static_cast<int>(i) * 29;
@@ -466,7 +708,11 @@ void Gioco::annali_tempo(Tela& t) {
 std::vector<std::size_t> Gioco::nella_categoria(int c) const {
   std::vector<std::size_t> v;
   bool serie = true;
-  for (std::size_t i = 0; i < medaglie_.elenco().size(); ++i) if (medaglie_.elenco()[i].categoria == c) { v.push_back(i); serie = serie && medaglie_.elenco()[i].gradi == 4; }
+  for (std::size_t i = 0; i < medaglie_.elenco().size(); ++i)
+    if (medaglie_.elenco()[i].categoria == c) {
+      v.push_back(i);
+      serie = serie && medaglie_.elenco()[i].gradi == 4;
+    }
   const std::size_t col = v.size() / 4;
   if (!serie || col > COLONNE) return v;
   std::vector<std::size_t> o(COLONNE * 4, ~std::size_t{0});
@@ -475,44 +721,79 @@ std::vector<std::size_t> Gioco::nella_categoria(int c) const {
 }
 
 void Gioco::premi_medaglie(Tasto k) {
-  if (k == Tasto::esc || k == Tasto::obiettivi || k == Tasto::invio) { vista_ = da_pagina_; scelta_ = 0; return; }
-  if (k == Tasto::musica || k == Tasto::annali) { apri_pagina(k == Tasto::musica ? Vista::musica : Vista::annali); return; }
-  if (k >= Tasto::n1 && k <= Tasto::n9) { categoria_ = static_cast<int>(k) - static_cast<int>(Tasto::n1); medaglia_ = 0; return; }
-  if (k == Tasto::mappa) { categoria_ = (categoria_ + 1) % Medaglie::CATEGORIE; medaglia_ = 0; return; }
+  if (k == Tasto::esc || k == Tasto::obiettivi || k == Tasto::invio) {
+    vista_ = da_pagina_;
+    scelta_ = 0;
+    return;
+  }
+  if (k == Tasto::musica || k == Tasto::annali) {
+    apri_pagina(k == Tasto::musica ? Vista::musica : Vista::annali);
+    return;
+  }
+  if (k >= Tasto::n1 && k <= Tasto::n9) {
+    categoria_ = static_cast<int>(k) - static_cast<int>(Tasto::n1);
+    medaglia_ = 0;
+    return;
+  }
+  if (k == Tasto::mappa) {
+    categoria_ = (categoria_ + 1) % Medaglie::CATEGORIE;
+    medaglia_ = 0;
+    return;
+  }
   const auto v = nella_categoria(categoria_);
   const int d = k == Tasto::destra ? 1 : k == Tasto::sinistra ? -1 : k == Tasto::giu ? COLONNE : k == Tasto::su ? -COLONNE : 0;
-  if (const int q = medaglia_ + d; d && q >= 0 && q < static_cast<int>(v.size()) && v[u(q)] != ~std::size_t{0} && (std::abs(d) > 1 || q / COLONNE == medaglia_ / COLONNE)) medaglia_ = q;
+  if (const int q = medaglia_ + d; d && q >= 0 && q < static_cast<int>(v.size()) && v[u(q)] != ~std::size_t{0} &&
+                                   (std::abs(d) > 1 || q / COLONNE == medaglia_ / COLONNE))
+    medaglia_ = q;
 }
 
 void Gioco::vista_medaglie(Tela& t, Tavolozza& p) {
-  std::copy(Medaglie::colori().begin(), Medaglie::colori().end(), p.begin());                         // qui il fondale non si vede: i suoi posti vanno alle icone
+  std::copy(Medaglie::colori().begin(), Medaglie::colori().end(), p.begin());  // qui il fondale non si vede: i suoi posti vanno alle icone
   titolo(t, T("Obiettivi", "Achievements"));
-  zone_.back().fai = [this] { vista_ = da_pagina_; scelta_ = 0; };
+  zone_.back().fai = [this] {
+    vista_ = da_pagina_;
+    scelta_ = 0;
+  };
   const auto& e = medaglie_.elenco();
   int presi = 0, stelle_prese = 0, stelle_tutte = 0;
   std::array<std::array<int, 2>, Medaglie::CATEGORIE> per{};
   for (std::size_t i = 0; i < e.size(); ++i) {
     const bool si = ottenuto(i);
-    presi += si; stelle_tutte += Medaglie::stelle(e[i]); stelle_prese += si ? Medaglie::stelle(e[i]) : 0;
-    ++per[u(e[i].categoria)][1]; per[u(e[i].categoria)][0] += si;
+    presi += si;
+    stelle_tutte += Medaglie::stelle(e[i]);
+    stelle_prese += si ? Medaglie::stelle(e[i]) : 0;
+    ++per[u(e[i].categoria)][1];
+    per[u(e[i].categoria)][0] += si;
   }
-  medio_.scrivi(t, 210, 13, n(presi) + "/" + n(static_cast<long>(e.size())) + "   " + n(stelle_prese) + "/" + n(stelle_tutte) + T(" punti", " points"), CREMA);
-  t.rettangolo(480, 15, 300, 11, TASTO); t.rettangolo(480, 15, 300 * presi / static_cast<int>(e.size()), 11, AMBRA);
+  medio_.scrivi(t, 210, 13,
+                n(presi) + "/" + n(static_cast<long>(e.size())) + "   " + n(stelle_prese) + "/" + n(stelle_tutte) + T(" punti", " points"),
+                CREMA);
+  t.rettangolo(480, 15, 300, 11, TASTO);
+  t.rettangolo(480, 15, 300 * presi / static_cast<int>(e.size()), 11, AMBRA);
   for (int c = 0; c < Medaglie::CATEGORIE; ++c) {
     const int px = 16 + c * 103;
     const bool qui = c == categoria_;
-    t.rettangolo(px, 50, 99, 36, qui ? TASTO_VIVO : TASTO); t.cornice(px, 50, 99, 36, qui ? AMBRA : BORDO);
+    t.rettangolo(px, 50, 99, 36, qui ? TASTO_VIVO : TASTO);
+    t.cornice(px, 50, 99, 36, qui ? AMBRA : BORDO);
     const std::string nome = T(medaglie_.categoria(c)[0].c_str(), medaglie_.categoria(c)[1].c_str());
     piccolo_.al_centro(t, px + 49, 53, piccolo_.righe(nome, 96).front(), qui ? static_cast<Colore>(BIANCO) : static_cast<Colore>(CREMA));
     piccolo_.al_centro(t, px + 49, 68, n(per[u(c)][0]) + "/" + n(per[u(c)][1]), per[u(c)][0] == per[u(c)][1] ? VERDE : SPENTO);
-    zone_.push_back({px, 50, 99, 36, [this, c] { categoria_ = c; medaglia_ = 0; }, -1});
+    zone_.push_back({px, 50, 99, 36,
+                     [this, c] {
+                       categoria_ = c;
+                       medaglia_ = 0;
+                     },
+                     -1});
   }
   const auto v = nella_categoria(categoria_);
   if (medaglia_ >= static_cast<int>(v.size()) || v[u(medaglia_)] == ~std::size_t{0}) medaglia_ = 0;
   for (int i = 0; i < static_cast<int>(v.size()); ++i) {
     if (v[u(i)] == ~std::size_t{0}) continue;
     const int px = 16 + i % COLONNE * CELLA, py = 104 + i / COLONNE * (CELLA + 8);
-    if (i == medaglia_) { t.rettangolo(px - 2, py - 2, 52, 52, TASTO_VIVO); t.cornice(px - 3, py - 3, 54, 54, AMBRA); }
+    if (i == medaglia_) {
+      t.rettangolo(px - 2, py - 2, 52, 52, TASTO_VIVO);
+      t.cornice(px - 3, py - 3, 54, 54, AMBRA);
+    }
     medaglie_.disegna(t, px, py, v[u(i)], 1, !ottenuto(v[u(i)]), nullptr);
     zone_.push_back({px - 3, py - 3, CELLA, CELLA + 8, [this, i] { medaglia_ = i; }, -1});
   }
@@ -520,48 +801,83 @@ void Gioco::vista_medaglie(Tela& t, Tavolozza& p) {
   const auto totali = annali_.totali(c_, r), primati = annali_.primati(c_, r);
   // l'ultimo raggiunto e i più vicini
   std::vector<std::pair<double, std::size_t>> vicini;
-  for (std::size_t i = 0; i < e.size(); ++i) if (!ottenuto(i)) if (const long q = medaglie_.valore(e[i], totali, primati); q > 0) vicini.emplace_back(-static_cast<double>(q) / static_cast<double>(e[i].soglia), i);
+  for (std::size_t i = 0; i < e.size(); ++i)
+    if (!ottenuto(i))
+      if (const long q = medaglie_.valore(e[i], totali, primati); q > 0)
+        vicini.emplace_back(-static_cast<double>(q) / static_cast<double>(e[i].soglia), i);
   std::stable_sort(vicini.begin(), vicini.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-  medio_.scrivi(t, 16, 368, vicini.empty() ? T("Scegli un’icona per leggere come si ottiene.", "Pick an icon to read how to earn it.") : T("I prossimi, i più vicini", "Coming up, closest first"), AMBRA);
+  medio_.scrivi(t, 16, 368,
+                vicini.empty() ? T("Scegli un’icona per leggere come si ottiene.", "Pick an icon to read how to earn it.")
+                               : T("I prossimi, i più vicini", "Coming up, closest first"),
+                AMBRA);
   for (std::size_t i = 0; i < std::min<std::size_t>(4, vicini.size()); ++i) {
     const Obiettivo& o = e[vicini[i].second];
     const int px = 16 + static_cast<int>(i % 2) * 304, py = 394 + static_cast<int>(i / 2) * 66;
     medaglie_.disegna(t, px, py, vicini[i].second, 1, true, nullptr);
     piccolo_.scrivi(t, px + 56, py + 4, o.nome[t_.italiano ? 0 : 1], CREMA);
     const long q = std::min(o.soglia, medaglie_.valore(o, totali, primati));
-    t.rettangolo(px + 56, py + 24, 160, 8, TASTO); t.rettangolo(px + 56, py + 24, static_cast<int>(160 * q / o.soglia), 8, ACQUA);
+    t.rettangolo(px + 56, py + 24, 160, 8, TASTO);
+    t.rettangolo(px + 56, py + 24, static_cast<int>(160 * q / o.soglia), 8, ACQUA);
     piccolo_.scrivi(t, px + 222, py + 20, n(q) + "/" + n(o.soglia), SPENTO);
-    zone_.push_back({px, py, 290, 52, [this, k = vicini[i].second] { categoria_ = medaglie_.elenco()[k].categoria; const auto w = nella_categoria(categoria_); medaglia_ = static_cast<int>(std::find(w.begin(), w.end(), k) - w.begin()); }, -1});
+    zone_.push_back({px, py, 290, 52,
+                     [this, k = vicini[i].second] {
+                       categoria_ = medaglie_.elenco()[k].categoria;
+                       const auto w = nella_categoria(categoria_);
+                       medaglia_ = static_cast<int>(std::find(w.begin(), w.end(), k) - w.begin());
+                     },
+                     -1});
   }
   // quello scelto, in grande
   const std::size_t s = v[u(medaglia_)];
   const Obiettivo& o = e[s];
   const bool si = ottenuto(s);
   constexpr int X = 644, W = 300;
-  t.rettangolo(X, 104, W, 420, BUIO); t.cornice(X, 104, W, 420, si ? AMBRA : BORDO);
+  t.rettangolo(X, 104, W, 420, BUIO);
+  t.cornice(X, 104, W, 420, si ? AMBRA : BORDO);
   medaglie_.disegna(t, X + (W - 192) / 2, 116, s, 4, !si, nullptr);
   int y = 318;
-  for (const auto& q : grande_.righe(o.nome[t_.italiano ? 0 : 1], W - 20)) { grande_.al_centro(t, X + W / 2, y, q, si ? AMBRA : CREMA); y += 26; }
-  medio_.al_centro(t, X + W / 2, y, std::string(T(NOMI_GRADI[u(o.grado)][0], NOMI_GRADI[u(o.grado)][1])) + " · " + n(Medaglie::stelle(o)) + (Medaglie::stelle(o) == 1 ? T(" punto", " point") : T(" punti", " points")), GRADI[u(o.grado)]);
+  for (const auto& q : grande_.righe(o.nome[t_.italiano ? 0 : 1], W - 20)) {
+    grande_.al_centro(t, X + W / 2, y, q, si ? AMBRA : CREMA);
+    y += 26;
+  }
+  medio_.al_centro(t, X + W / 2, y,
+                   std::string(T(NOMI_GRADI[u(o.grado)][0], NOMI_GRADI[u(o.grado)][1])) + " · " + n(Medaglie::stelle(o)) +
+                       (Medaglie::stelle(o) == 1 ? T(" punto", " point") : T(" punti", " points")),
+                   GRADI[u(o.grado)]);
   y = medio_.paragrafo(t, X + 14, y + 26, W - 28, o.che_cosa[t_.italiano ? 0 : 1], CREMA, 4);
   const long q = std::min(o.soglia, si ? o.soglia : medaglie_.valore(o, totali, primati));
-  t.rettangolo(X + 14, 484, W - 28, 10, TASTO); t.rettangolo(X + 14, 484, static_cast<int>((W - 28) * q / o.soglia), 10, si ? AMBRA : ACQUA);
+  t.rettangolo(X + 14, 484, W - 28, 10, TASTO);
+  t.rettangolo(X + 14, 484, static_cast<int>((W - 28) * q / o.soglia), 10, si ? AMBRA : ACQUA);
   const auto d = annali_.ottenuti.find(o.id);
-  piccolo_.scrivi(t, X + 14, 500, d != annali_.ottenuti.end() ? T("Raggiunto il ", "Earned on ") + d->second : std::string(si ? T("Raggiunto", "Earned") : T("Da raggiungere", "Not yet earned")), si ? VERDE : SPENTO);
+  piccolo_.scrivi(t, X + 14, 500,
+                  d != annali_.ottenuti.end() ? T("Raggiunto il ", "Earned on ") + d->second
+                                              : std::string(si ? T("Raggiunto", "Earned") : T("Da raggiungere", "Not yet earned")),
+                  si ? VERDE : SPENTO);
   piccolo_.a_destra(t, X + W - 14, 500, n(q) + "/" + n(o.soglia), CREMA);
 }
 
 // La notifica scende dall'alto a destra, resta cinque secondi e se ne va
 void Gioco::annuncio(Tela& t, const Tavolozza& p) {
-  if (!annuncio_t_ || annunci_.empty() || foglio_ != Foglio::nessuno || vista_ == Vista::medaglie || vista_ == Vista::annali || vista_ == Vista::musica) return;
+  if (!annuncio_t_ || annunci_.empty() || foglio_ != Foglio::nessuno || vista_ == Vista::medaglie || vista_ == Vista::annali ||
+      vista_ == Vista::musica)
+    return;
   constexpr int W = 344, H = 62;
-  const int entra = std::clamp(std::min(durata_avviso(125) - annuncio_t_, annuncio_t_), 0, 12), X = vista_ == Vista::scena && (in_visita() || in_notte()) ? 12 : LARGO - W - 12, y = -H + (H + 38) * entra / 12;
-  const bool tanti = annunci_.size() > 5;                         // la prima volta con una vecchia raccolta: un solo avviso per tutti
+  const int entra = std::clamp(std::min(durata_avviso(125) - annuncio_t_, annuncio_t_), 0, 12),
+            X = vista_ == Vista::scena && (in_visita() || in_notte()) ? 12 : LARGO - W - 12, y = -H + (H + 38) * entra / 12;
+  const bool tanti = annunci_.size() > 5;  // la prima volta con una vecchia raccolta: un solo avviso per tutti
   const Obiettivo& o = medaglie_.elenco()[annunci_.front()];
   if (tanti && annuncio_t_ == 1) annunci_.resize(1);
-  t.rettangolo(X, y, W, H, TASTO); t.cornice(X, y, W, H, AMBRA);
+  t.rettangolo(X, y, W, H, TASTO);
+  t.cornice(X, y, W, H, AMBRA);
   medaglie_.disegna(t, X + 7, y + 7, annunci_.front(), 1, false, &p);
-  piccolo_.scrivi(t, X + 64, y + 7, tanti ? T("Obiettivi raggiunti", "Achievements earned") : T("Obiettivo raggiunto · ", "Achievement earned · ") + std::string(T(NOMI_GRADI[u(o.grado)][0], NOMI_GRADI[u(o.grado)][1])), AMBRA);
-  medio_.scrivi(t, X + 64, y + 24, tanti ? n(static_cast<long>(annunci_.size())) + T(" in una volta: {F2} per vederli", " at once: {F2} to see them") : o.nome[t_.italiano ? 0 : 1], BIANCO);
+  piccolo_.scrivi(
+      t, X + 64, y + 7,
+      tanti ? T("Obiettivi raggiunti", "Achievements earned")
+            : T("Obiettivo raggiunto · ", "Achievement earned · ") + std::string(T(NOMI_GRADI[u(o.grado)][0], NOMI_GRADI[u(o.grado)][1])),
+      AMBRA);
+  medio_.scrivi(t, X + 64, y + 24,
+                tanti ? n(static_cast<long>(annunci_.size())) + T(" in una volta: {F2} per vederli", " at once: {F2} to see them")
+                      : o.nome[t_.italiano ? 0 : 1],
+                BIANCO);
   if (!tanti) piccolo_.scrivi(t, X + 64, y + 43, piccolo_.righe(o.che_cosa[t_.italiano ? 0 : 1], W - 72).front(), CREMA);
 }

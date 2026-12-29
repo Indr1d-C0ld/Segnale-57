@@ -16,16 +16,17 @@ struct Posa {
   int sx = 0, sy = 0;
   std::optional<int> w, h;
   std::uint32_t maschera = 0;
-  std::vector<std::pair<int, std::unique_ptr<Posa>>> figli;      // in ordine di nascita
+  std::vector<std::pair<int, std::unique_ptr<Posa>>> figli;  // in ordine di nascita
 };
 
 class Attore {
  public:
   Attore(const Archivio& a, const std::string& nome);
   void ricomincia();
-  void parti(int traccia);                             // comincia da una traccia qualunque del filmato
+  void parti(int traccia);  // comincia da una traccia qualunque del filmato
   using Disegna = std::function<void(const Posa&, const Immagine&, int x, int y)>;
   void passo(const Disegna& d, int x = 0, int y = 0) { batti(radice_, x, y, d, 0); }
+
  private:
   void batti(Posa& o, double x, double y, const Disegna& d, int fondo);
   Posa nuova(int id, int z) const;

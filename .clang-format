@@ -1,0 +1,35 @@
+# Lo stile del motore. Tutto engine/ lo segue già; dopo una modifica:  clang-format -i engine/app/quel.cpp
+# (vuole la versione 20 o più nuova; con gli strumenti per Windows c'è in tools/deps/windows/llvm-mingw/bin).
+# Le tabelle e gli elenchi impaginati a mano stanno fra «// clang-format off» e «// clang-format on».
+Language: Cpp
+BasedOnStyle: Google
+Standard: c++20
+ColumnLimit: 140
+# Una cosa breve può stare su una riga; due istruzioni no
+AllowShortFunctionsOnASingleLine: All
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Always
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortEnumsOnASingleLine: true
+AllowShortCompoundRequirementOnASingleLine: true
+# Gli elenchi di dati riempiono la riga
+BinPackArguments: true
+BinPackParameters: BinPack
+Cpp11BracedListStyle: true
+AccessModifierOffset: -1
+DerivePointerAlignment: false
+PointerAlignment: Left
+FixNamespaceComments: true
+# I commenti e l'ordine degli include li decide chi scrive
+ReflowComments: Never
+SortIncludes: Never
+SortUsingDeclarations: Never
+SpacesBeforeTrailingComments: 2
+AlignTrailingComments:
+  Kind: Always
+MaxEmptyLinesToKeep: 1
+KeepEmptyLines:
+  AtStartOfBlock: false
+InsertNewlineAtEOF: true

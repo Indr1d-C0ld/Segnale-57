@@ -6,10 +6,13 @@
 #include <iterator>
 #include <stdexcept>
 
+#include "nucleo/diario.hpp"
+
 namespace grafica {
 namespace {
 // Chi legge può essere chi gioca o chi compila: cancellarlo va bene a tutti e due, perché il gioco lo rifà dai dischi
-constexpr const char* DA_RIFARE = " Va cancellato e il gioco riavviato: lo rifà dai dischi. / Delete it and start the game again: it is rebuilt from the disks.";
+constexpr const char* DA_RIFARE =
+    " Va cancellato e il gioco riavviato: lo rifà dai dischi. / Delete it and start the game again: it is rebuilt from the disks.";
 struct Lettore {
   const std::vector<std::uint8_t>& b;
   std::size_t p = 0, fine;
@@ -19,11 +22,24 @@ struct Lettore {
     return b.data() + p - n;
   }
   int u8() { return *prendi(1); }
-  int u16() { const auto* q = prendi(2); return q[0] | q[1] << 8; }
+  int u16() {
+    const auto* q = prendi(2);
+    return q[0] | q[1] << 8;
+  }
   int s16() { return static_cast<std::int16_t>(u16()); }
-  std::uint32_t u32() { const auto a = static_cast<std::uint32_t>(u16()); return a | static_cast<std::uint32_t>(u16()) << 16; }
-  std::string stringa() { const auto n = static_cast<std::size_t>(u16()); const auto* q = prendi(n); return {q, q + n}; }
-  std::vector<std::uint8_t> byte(std::size_t n) { const auto* q = prendi(n); return {q, q + n}; }
+  std::uint32_t u32() {
+    const auto a = static_cast<std::uint32_t>(u16());
+    return a | static_cast<std::uint32_t>(u16()) << 16;
+  }
+  std::string stringa() {
+    const auto n = static_cast<std::size_t>(u16());
+    const auto* q = prendi(n);
+    return {q, q + n};
+  }
+  std::vector<std::uint8_t> byte(std::size_t n) {
+    const auto* q = prendi(n);
+    return {q, q + n};
+  }
 };
 }  // namespace
 
@@ -41,7 +57,12 @@ Archivio::Archivio(const std::string& file) {
     Lettore l{b, da, da + n};
     if (tipo == 1) {
       Immagine i;
-      i.w = l.u16(); i.h = l.u16(); i.ox = l.s16(); i.oy = l.s16(); i.chiave = l.s16(); i.maschera = l.u32();
+      i.w = l.u16();
+      i.h = l.u16();
+      i.ox = l.s16();
+      i.oy = l.s16();
+      i.chiave = l.s16();
+      i.maschera = l.u32();
       i.colori = l.byte(static_cast<std::size_t>(l.u8()) * 3);
       i.px = l.byte(static_cast<std::size_t>(i.w) * static_cast<std::size_t>(i.h));
       immagini_.emplace(nome, std::move(i));
@@ -50,7 +71,11 @@ Archivio::Archivio(const std::string& file) {
       for (int k = l.u16(); k--;) q.risorse.push_back(l.stringa());
       q.entrata = l.u16();
       q.tracce.resize(static_cast<std::size_t>(l.u16()));
-      for (auto& tr : q.tracce) { tr.resize(static_cast<std::size_t>(l.u16())); for (auto& op : tr) for (int& v : op) v = l.u16(); }
+      for (auto& tr : q.tracce) {
+        tr.resize(static_cast<std::size_t>(l.u16()));
+        for (auto& op : tr)
+          for (int& v : op) v = l.u16();
+      }
       pellicole_.emplace(nome, std::move(q));
     } else if (tipo == 3) {
       Suono s;
@@ -58,10 +83,16 @@ Archivio::Archivio(const std::string& file) {
       s.pcm = l.byte(n - 4);
       suoni_.emplace(nome, std::move(s));
     } else if (tipo == 4) {
-      for (auto& g : orari_.giorni) for (auto& u : g) for (int& v : u) v = l.s16();
+      for (auto& g : orari_.giorni)
+        for (auto& u : g)
+          for (int& v : u) v = l.s16();
     } else if (tipo == 5) {
-      for (auto& u : luoghi_) for (int* v : {&u.fondo, &u.x0, &u.y0, &u.x1, &u.y1, &u.apre, &u.chiude}) *v = l.u16();
-      for (std::size_t i = 0; i < luoghi_.size(); ++i) { const Luogo& u = luoghi_[i]; orari_.posti[i] = {(u.x0 + u.x1 + 1) / 2, (u.y0 + u.y1 + 1) / 2, u.apre, u.chiude, u.x1 > 0}; }
+      for (auto& u : luoghi_)
+        for (int* v : {&u.fondo, &u.x0, &u.y0, &u.x1, &u.y1, &u.apre, &u.chiude}) *v = l.u16();
+      for (std::size_t i = 0; i < luoghi_.size(); ++i) {
+        const Luogo& u = luoghi_[i];
+        orari_.posti[i] = {(u.x0 + u.x1 + 1) / 2, (u.y0 + u.y1 + 1) / 2, u.apre, u.chiude, u.x1 > 0};
+      }
     } else if (tipo == 6) {
       auto& g = nidi_.grotte.at(static_cast<std::size_t>(nome.back() - '0'));
       for (int& v : g.punti) v = static_cast<int>(l.u32());
@@ -80,7 +111,8 @@ Archivio::Archivio(const std::string& file) {
       terra_.tessere.resize(terra_.disegni.size() * 400);
       for (auto& v : terra_.tessere) v = static_cast<std::uint16_t>(l.u16());
     } else if (tipo == 9) {
-      for (auto& r : orari_.minuti) for (int& v : r) v = l.u16();
+      for (auto& r : orari_.minuti)
+        for (int& v : r) v = l.u16();
     } else if (tipo == 10) {
       auto& v = segni_[nome];
       while (l.p < l.fine) v.push_back(l.u16());
@@ -88,7 +120,8 @@ Archivio::Archivio(const std::string& file) {
       grezzi_.emplace(nome, l.byte(n));
     }
   }
-  if (nidi_.svolte.empty() || terra_.mondo.empty() || !orari_.minuti[1][2] || segni_.empty() || grezzi_.empty()) throw std::runtime_error(file + ": mancano i formicai, la valle, le strade, i ritratti o la musica." + DA_RIFARE);
+  if (nidi_.svolte.empty() || terra_.mondo.empty() || !orari_.minuti[1][2] || segni_.empty() || grezzi_.empty())
+    throw std::runtime_error(file + ": mancano i formicai, la valle, le strade, i ritratti o la musica." + DA_RIFARE);
   nidi_.prepara();
 }
 
@@ -99,7 +132,9 @@ void Archivio::orario(int luogo, int apre, int chiude) {
 }
 
 void Archivio::strade(int percento) {
-  for (auto& r : orari_.minuti) for (int& v : r) if (v) v = std::max(5, (v * percento + 250) / 500 * 5);      // a cinque minuti per volta, come gli originali
+  for (auto& r : orari_.minuti)
+    for (int& v : r)
+      if (v) v = std::max(5, (v * percento + 250) / 500 * 5);  // a cinque minuti per volta, come gli originali
 }
 
 Testi::Testi(const std::string& file) {
@@ -116,8 +151,11 @@ const std::string& Testi::operator()(const std::string& chiave) const {
   const auto i = t_.find(chiave);
   if (i != t_.end()) return i->second[italiano ? 0 : 1];
   if (severo) throw std::runtime_error("testo mancante: " + chiave);
-  const auto [m, nuovo] = mancanti_.emplace(chiave, "[" + chiave + "]");      // si vede dove manca, ma la partita va avanti
-  if (nuovo) std::fprintf(stderr, "testo mancante: %s\n", chiave.c_str());
+  const auto [m, nuovo] = mancanti_.emplace(chiave, "[" + chiave + "]");  // si vede dove manca, ma la partita va avanti
+  if (nuovo) {
+    std::fprintf(stderr, "testo mancante: %s\n", chiave.c_str());
+    nucleo::annota("testo mancante: " + chiave);
+  }
   return m->second;
 }
 

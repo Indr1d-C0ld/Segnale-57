@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(segnale57 VERSION 0.99.1 LANGUAGES CXX)
+project(segnale57 VERSION 0.99.2 LANGUAGES CXX)
 
 #   nucleo    regole della campagna, deterministiche, senza SDL né grafica
 #   grafica   tela 960x540 a 256 colori, caratteri, archivio delle risorse, interprete MovE
@@ -22,10 +22,10 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 set(SEGNALE_DATI "${CMAKE_CURRENT_SOURCE_DIR}/../data" CACHE PATH "Cartella dei dati")
 add_compile_definitions(SEGNALE_DATI="${SEGNALE_DATI}")
 
-add_library(nucleo STATIC nucleo/campagna.cpp nucleo/discesa.cpp nucleo/fuga.cpp nucleo/sfida.cpp nucleo/lame.cpp nucleo/incendio.cpp nucleo/volo.cpp nucleo/fronte.cpp nucleo/soccorso.cpp nucleo/valle.cpp nucleo/legami.cpp nucleo/paese.cpp nucleo/voci.cpp nucleo/inchieste.cpp nucleo/notti.cpp nucleo/nettuno.cpp nucleo/disco.cpp)
+add_library(nucleo STATIC nucleo/diario.cpp nucleo/campagna.cpp nucleo/discesa.cpp nucleo/fuga.cpp nucleo/sfida.cpp nucleo/lame.cpp nucleo/incendio.cpp nucleo/volo.cpp nucleo/fronte.cpp nucleo/soccorso.cpp nucleo/valle.cpp nucleo/legami.cpp nucleo/paese.cpp nucleo/voci.cpp nucleo/inchieste.cpp nucleo/notti.cpp nucleo/nettuno.cpp nucleo/disco.cpp)
 add_library(grafica STATIC grafica/archivio.cpp grafica/caratteri.cpp grafica/move.cpp grafica/origini.cpp nucleo/pacco.cpp)
 target_link_libraries(grafica PUBLIC nucleo)
-add_library(gioco STATIC app/gioco.cpp app/sottoterra.cpp app/formicaio.cpp app/corsia.cpp app/reparto.cpp app/schermate.cpp app/strada.cpp app/corsa.cpp app/arena.cpp app/duello.cpp app/nettuno.cpp app/stanza.cpp app/fuoco.cpp app/valle.cpp app/volo.cpp app/campo.cpp app/convoglio.cpp app/pista.cpp app/ritorno.cpp app/carta.cpp app/giro.cpp app/gente.cpp app/voci.cpp app/interno.cpp app/serate.cpp app/notturno.cpp app/viale.cpp app/scena.cpp app/musica.cpp app/comandi.cpp app/impostazioni.cpp app/ingresso.cpp app/mod.cpp app/regola.cpp app/salvataggi.cpp app/annali.cpp app/medaglie.cpp app/pagine.cpp)
+add_library(gioco STATIC app/avvio.cpp app/gioco.cpp app/sottoterra.cpp app/formicaio.cpp app/corsia.cpp app/reparto.cpp app/schermate.cpp app/strada.cpp app/corsa.cpp app/arena.cpp app/duello.cpp app/nettuno.cpp app/stanza.cpp app/fuoco.cpp app/valle.cpp app/volo.cpp app/campo.cpp app/convoglio.cpp app/pista.cpp app/ritorno.cpp app/carta.cpp app/giro.cpp app/gente.cpp app/voci.cpp app/interno.cpp app/serate.cpp app/notturno.cpp app/viale.cpp app/scena.cpp app/musica.cpp app/comandi.cpp app/impostazioni.cpp app/ingresso.cpp app/mod.cpp app/regola.cpp app/salvataggi.cpp app/annali.cpp app/medaglie.cpp app/pagine.cpp)
 target_link_libraries(gioco PUBLIC grafica)
 
 add_executable(banco app/banco.cpp)
@@ -40,6 +40,7 @@ target_link_libraries(foto PRIVATE gioco)
 find_package(SDL3 3.2 REQUIRED CONFIG COMPONENTS SDL3-shared)
 add_executable(segnale57 app/main.cpp)
 target_link_libraries(segnale57 PRIVATE gioco SDL3::SDL3-shared)
+target_compile_definitions(segnale57 PRIVATE SEGNALE_VERSIONE="${PROJECT_VERSION}")
 if(WIN32)                                          # icona, versione e manifesto (UTF-8)
   enable_language(RC)
   configure_file(piattaforma/windows/segnale57.manifest ${CMAKE_CURRENT_BINARY_DIR}/segnale57.manifest @ONLY)

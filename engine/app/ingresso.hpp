@@ -11,21 +11,21 @@
 
 class Ingresso {
  public:
-  enum Esito { niente, cartella, file, esci, gioca };             // che cosa ha chiesto chi gioca con l'ultimo clic
+  enum Esito { niente, cartella, file, esci, gioca };  // che cosa ha chiesto chi gioca con l'ultimo clic
   Ingresso(std::string dati, std::string casa, bool italiano);
   // Le risorse ci sono, vengono da questa versione della ricetta e sono intere: accanto c'è la loro impronta
   enum Stato { buone, assenti, vecchie, rovinate };
   static Stato stato(const std::string& dati, const std::string& casa);
   static bool a_posto(const std::string& dati, const std::string& casa) { return stato(dati, casa) == buone; }
-  void perche(Stato s);                                           // che cosa dire a chi le aveva già
+  void perche(Stato s);  // che cosa dire a chi le aveva già
   // Dove le legge il gioco: accanto ai dati (chi compila dai sorgenti) o nella cartella di chi gioca
   static std::string estratti(const std::string& dati, const std::string& casa);
   // Prova da solo: dove i dischi stavano l'ultima volta, poi nelle cartelle date. Vero se alla fine è tutto a posto
   bool da_solo(const std::vector<std::string>& posti);
-  bool guarda(const std::string& percorso);                       // un file o una cartella; vero se ha completato
-  void senza_finestra();                                         // il sistema non sa aprire la finestra di scelta
+  bool guarda(const std::string& percorso);  // un file o una cartella; vero se ha completato
+  void senza_finestra();                     // il sistema non sa aprire la finestra di scelta
   Esito clic(int x, int y);
-  Esito tasto(const std::string& nome);                           // i nomi di SDL: Return, Left, Right, Escape
+  Esito tasto(const std::string& nome);  // i nomi di SDL: Return, Left, Right, Escape
   void muovi(int x, int y);
   void avanza() { ++t_; }
   void disegna(grafica::Tela& t, grafica::Tavolozza& p) const;
@@ -33,8 +33,13 @@ class Ingresso {
   bool italiano() const { return it_; }
   void italiano(bool v) { it_ = v; }
   const std::string& messaggio() const { return detto_[it_ ? 0 : 1]; }
+
  private:
-  struct Tasto { int x, w; std::array<const char*, 2> nome; Esito fa; };
+  struct Tasto {
+    int x, w;
+    std::array<const char*, 2> nome;
+    Esito fa;
+  };
   static const std::array<Tasto, 4>& tasti();
   Esito premi(std::size_t i);
   bool completa();

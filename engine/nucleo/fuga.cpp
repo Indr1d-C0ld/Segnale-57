@@ -26,7 +26,7 @@ std::array<int, 2> Fuga::ronda(int fra) const {
   for (int i = 0; i < 2; ++i) {
     const int* r = RONDE[s_.piano][i];
     int da = (static_cast<int>(seme_ / (i ? 6u : 1u) % 6u) + i * 2 + s_.piano) % 6;
-    if (r[da] == ingresso(s_.piano)) da = (da + 1) % 6;       // mai ad aspettarti sulla soglia
+    if (r[da] == ingresso(s_.piano)) da = (da + 1) % 6;  // mai ad aspettarti sulla soglia
     o[static_cast<std::size_t>(i)] = r[(da + s_.turno + fra) % 6];
   }
   return o;
@@ -35,14 +35,16 @@ std::array<int, 2> Fuga::ronda(int fra) const {
 std::vector<int> Fuga::mosse() const {
   if (s_.esito) return {};
   std::vector<int> v{s_.pos};
-  for (const int d : {-3, 1, 3, -1}) if (collegati(s_.piano, s_.pos, s_.pos + d)) v.push_back(s_.pos + d);
+  for (const int d : {-3, 1, 3, -1})
+    if (collegati(s_.piano, s_.pos, s_.pos + d)) v.push_back(s_.pos + d);
   return v;
 }
 
 // Fermato se una pattuglia arriva dove vai, o se la incroci a metà corridoio
 bool Fuga::rischio(int j) const {
   const auto a = ronda(), b = ronda(1);
-  for (std::size_t i = 0; i < 2; ++i) if (b[i] == j || (a[i] == j && b[i] == s_.pos)) return true;
+  for (std::size_t i = 0; i < 2; ++i)
+    if (b[i] == j || (a[i] == j && b[i] == s_.pos)) return true;
   return false;
 }
 
@@ -55,24 +57,43 @@ bool Fuga::muovi(int j) {
   s_.avviso = fermo ? Cenno::attesa : Cenno::cammina;
   s_.attese += fermo;
   s_.consiglio = -1;
-  ++s_.turno; ++s_.mosse;
+  ++s_.turno;
+  ++s_.mosse;
   if (visto) {
     s_.avviso = Cenno::preso;
     if (++s_.fermi == 2) s_.esito = -1;
-    else { s_.pos = ingresso(s_.piano); s_.turno = 0; }
+    else {
+      s_.pos = ingresso(s_.piano);
+      s_.turno = 0;
+    }
     return true;
   }
   s_.pos = j;
   if (!s_.piano) {
-    if (j == 2 && !s_.tesserino) { s_.tesserino = true; s_.avviso = Cenno::tesserino; }
-    if (j == 4 && s_.tesserino) { s_.piano = 1; s_.turno = 0; s_.avviso = Cenno::scale; }
-  } else if (j == 0 && !s_.kit) { s_.kit = true; s_.avviso = Cenno::kit; }
-  else if (j == 10) { s_.esito = s_.kit ? 2 : 1; s_.avviso = Cenno::uscita; }
+    if (j == 2 && !s_.tesserino) {
+      s_.tesserino = true;
+      s_.avviso = Cenno::tesserino;
+    }
+    if (j == 4 && s_.tesserino) {
+      s_.piano = 1;
+      s_.turno = 0;
+      s_.avviso = Cenno::scale;
+    }
+  } else if (j == 0 && !s_.kit) {
+    s_.kit = true;
+    s_.avviso = Cenno::kit;
+  } else if (j == 10) {
+    s_.esito = s_.kit ? 2 : 1;
+    s_.avviso = Cenno::uscita;
+  }
   return true;
 }
 
 std::vector<int> Fuga::via(bool kit) const {
-  struct Nodo { Fuga f; int prima, passo; };
+  struct Nodo {
+    Fuga f;
+    int prima, passo;
+  };
   std::vector<Nodo> coda{{*this, -1, -1}};
   std::array<bool, 2 * 12 * 6 * 4> visto{};
   if (s_.esito) return {};
@@ -80,7 +101,8 @@ std::vector<int> Fuga::via(bool kit) const {
     const Reparto s = coda[q].f.s_;
     if (s.esito == 2 || (s.esito == 1 && !kit)) {
       std::vector<int> v;
-      for (int i = static_cast<int>(q); coda[static_cast<std::size_t>(i)].prima >= 0; i = coda[static_cast<std::size_t>(i)].prima) v.push_back(coda[static_cast<std::size_t>(i)].passo);
+      for (int i = static_cast<int>(q); coda[static_cast<std::size_t>(i)].prima >= 0; i = coda[static_cast<std::size_t>(i)].prima)
+        v.push_back(coda[static_cast<std::size_t>(i)].passo);
       return {v.rbegin(), v.rend()};
     }
     if (s.esito) continue;
@@ -110,17 +132,26 @@ bool Fuga::chiedi() {
 }
 
 bool Fuga::ripeti(const std::vector<int>& registro) {
-  for (const int d : registro) if (!(d == CONSIGLIO ? chiedi() : muovi(s_.pos + d))) return false;
+  for (const int d : registro)
+    if (!(d == CONSIGLIO ? chiedi() : muovi(s_.pos + d))) return false;
   return true;
 }
 
 std::string impronta(const Fuga& f) {
   const Reparto& s = f.stato();
   std::string o;
-  const auto n = [&](int v) { o += std::to_string(v); o += ','; };
-  for (const int v : {s.piano, s.pos, s.turno, s.mosse, static_cast<int>(s.kit), static_cast<int>(s.tesserino), s.esito, s.fermi, static_cast<int>(s.avviso)}) n(v);
+  const auto n = [&](int v) {
+    o += std::to_string(v);
+    o += ',';
+  };
+  for (const int v : {s.piano, s.pos, s.turno, s.mosse, static_cast<int>(s.kit), static_cast<int>(s.tesserino), s.esito, s.fermi,
+                      static_cast<int>(s.avviso)})
+    n(v);
   for (const int v : f.ronda()) n(v);
-  for (const int j : f.mosse()) { n(j); n(f.rischio(j)); }
+  for (const int j : f.mosse()) {
+    n(j);
+    n(f.rischio(j));
+  }
   return o;
 }
 

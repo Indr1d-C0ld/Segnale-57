@@ -3,7 +3,7 @@
 segnale57 \- tributo a It Came from the Desert, in pixel art
 .SH SINTASSI
 .B segnale57
-[\fB\-\-seme\fR \fIN\fR] [\fB\-\-importa\fR \fICARTELLA\fR]
+[\fB\-\-seme\fR \fIN\fR] [\fB\-\-importa\fR \fICARTELLA\fR] [\fB\-\-aiuto\fR] [\fB\-\-versione\fR]
 .SH DESCRIZIONE
 Quindici giorni per salvare Lizard Breath, Nevada, 1951. In italiano e in inglese.
 .PP
@@ -15,9 +15,21 @@ Prepara le risorse dai dischi che stanno nella cartella, senza aprire finestre, 
 .TP
 .BI \-\-seme " N"
 Comincia la partita numero N, da 0 a 999999.
+.TP
+.BR \-\-aiuto ", " \-\-help ", " \-h
+Elenca tutte le opzioni.
+.TP
+.BR \-\-versione ", " \-\-version
+Dice la versione.
+.PP
+Con un'opzione sbagliata il gioco non parte, spiega perch\['e] ed esce con 2.
 .SH FILE
 .TP
 .I ~/.local/share/Melchior/Segnale57/
 Partite, impostazioni, annali, obiettivi, mod e le risorse ricavate dai dischi. Disinstallare il pacchetto non li tocca.
+.TP
+.I ~/.local/share/Melchior/Segnale57/diario.txt
+Quello che \[`e] successo dall'ultimo avvio, da allegare a una segnalazione. L'avvio prima sta in
+.IR diario\-precedente.txt .
 .SH VEDERE ANCHE
 https://github.com/Indr1d-C0ld/Segnale-57

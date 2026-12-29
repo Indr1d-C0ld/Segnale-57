@@ -37,9 +37,9 @@ Packages are on the [releases](https://github.com/Indr1d-C0ld/Segnale-57/release
 
 | System | File | How to start |
 |---|---|---|
-| Windows 10 (1903 or later) and 11, 64-bit | `segnale57-0.99.1-windows-x86_64.zip` | extract the whole folder, open `segnale57.exe` |
-| Debian 13 and derivatives, amd64 | `segnale57_0.99.1_amd64.deb` | `sudo apt install ./segnale57_0.99.1_amd64.deb` |
-| Other recent Linux systems, x86-64 (glibc 2.38 or later) | `segnale57-0.99.1-linux-x86_64.tar.gz` | extract, run `./segnale57` |
+| Windows 10 (1903 or later) and 11, 64-bit | `segnale57-0.99.2-windows-x86_64.zip` | extract the whole folder, open `segnale57.exe` |
+| Debian 13 and derivatives, amd64 | `segnale57_0.99.2_amd64.deb` | `sudo apt install ./segnale57_0.99.2_amd64.deb` |
+| Other recent Linux systems, x86-64 (glibc 2.38 or later) | `segnale57-0.99.2-linux-x86_64.tar.gz` | extract, run `./segnale57` |
 
 `SHA256SUMS.txt` holds the checksums. The Windows program is not signed, so SmartScreen may show a warning the first time.
 
@@ -476,10 +476,15 @@ cd Segnale-57 && ./gioca.sh
 |---|---|
 | `engine/costruisci.sh` | builds into `engine/build` |
 | `engine/costruisci.sh --prove` | builds and runs the [tests](#tests); needs the disks |
+| `tools/dipendenze-windows.sh` | downloads what is needed to build for Windows, 85 MB, and checks its checksums |
 | `tools/pacchetto.sh` | makes the Linux, Debian and Windows packages, with checksums |
 | `segnale57 --seme N` | starts reel number N, from 0 to 999999 |
+| `segnale57 --importa FOLDER` | builds the resources from the disks, without opening windows |
+| `segnale57 --help` | lists all the options; `--version` prints the version |
 
-`tools/pacchetto.sh` looks for SDL3 in `tools/deps/sysroot`; for Windows it uses llvm-mingw and SDL3 for MinGW, in the locations described in [`tools/windows.cmake`](tools/windows.cmake).
+`tools/pacchetto.sh` looks for SDL3 in `tools/deps/sysroot`; for Windows it uses llvm-mingw and SDL3 for MinGW, which [`tools/dipendenze-windows.sh`](tools/dipendenze-windows.sh) puts in `tools/deps/windows`. If you already have them elsewhere, [`tools/windows.cmake`](tools/windows.cmake) explains how to point to them.
+
+The code style is in [`.clang-format`](.clang-format): before a commit, run `clang-format -i` on the files you touched (version 20 or later). Tables laid out by hand are protected by `// clang-format off`. Small shared functions live in [`utile.hpp`](engine/nucleo/utile.hpp).
 
 The code, its names and its comments are in Italian.
 
@@ -552,7 +557,7 @@ The comparisons play the same games in C++ and with the original JavaScript, and
 Five more tests exercise the application:
 
 - **salvataggi** damages each of the seven long-lived files in three ways and checks that the good copy comes back and nothing gets overwritten; restarts, resumes and swaps earlier games; crashes the game and finds the reel again; tries a disk that refuses writes.
-- **fondamenta** tries safe writes, thousands of archives and fonts with random bytes, fonts with impossible sizes, and a zip that never stops inflating. It needs nothing.
+- **fondamenta** tries safe writes, thousands of archives and fonts with random bytes, fonts with impossible sizes, a zip that never stops inflating, command-line options, good and bad, and the log. It needs nothing.
 - **breve_…** are six shortened comparisons that need no disks and are quick enough for the sanitizers.
 - **ingresso** tries the first run: damaged files, disks one at a time and all together, with and without the MIDI files; resources damaged on purpose must rebuild themselves. The rebuilt resources must match the extracted ones byte for byte.
 - **pagine** checks that the 286 icons are all different, that names and descriptions fit in both languages, that annals add up over 40 interrupted games, and that every piece of music plays and ends.
@@ -579,7 +584,7 @@ This repository used to host *It Came From the Desert Enhanced*, an HTML/JavaScr
 
 **A mod blocks the game.** On the second start the game keeps them all off and says which one was on.
 
-**Something is wrong.** Open an [issue](https://github.com/Indr1d-C0ld/Segnale-57/issues) with version, system, reel number, day and what you did. Please don't attach disks or extracted resources.
+**Something is wrong.** Open an [issue](https://github.com/Indr1d-C0ld/Segnale-57/issues) with the reel number, the day and what you did, and attach `diario.txt` from the folder with your saves: it lists version, system, active mods and files that could not be read or written. It is plain text: read it before sending it. If you have reopened the game since the problem, the one to attach is `diario-precedente.txt`. Please don't attach disks or extracted resources.
 
 ## What is missing
 

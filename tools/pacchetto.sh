@@ -113,7 +113,7 @@ windows() {
   "$m/bin/x86_64-w64-mingw32-strip" -o "$d/SDL3.dll" "$s/bin/SDL3.dll"
   local estranee; estranee="$(for f in "$d"/*.exe "$d"/*.dll; do "$m/bin/llvm-objdump" -p "$f" | sed -n 's/.*DLL Name: //p'; done | sort -uf | command grep -viE '^(SDL3|KERNEL32|USER32|GDI32|SHELL32|ADVAPI32|OLE32|OLEAUT32|IMM32|SETUPAPI|VERSION|WINMM|msvcrt)\.dll$|^api-ms-win-crt-' || true)"
   [[ -z "$estranee" ]] || { echo "DLL che non sono di Windows: $estranee" >&2; exit 1; }
-  documenti "$d"; cp "$RADICE/LICENSE" "$d/LICENSE.txt"; cp "$s/LICENSE.txt" "$d/licenze/SDL3.txt"
+  documenti "$d"; cp "$RADICE/LICENSE" "$d/LICENSE.txt"; cp "$s/share/licenses/SDL3/LICENSE.txt" "$d/licenze/SDL3.txt"
   cp "$m/LICENSE.TXT" "$d/licenze/LLVM-libcxx.txt"; cp "$m/x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt" "$d/licenze/mingw-w64.txt"; cp "$m/x86_64-w64-mingw32/share/mingw32/COPYING.winpthreads.txt" "$d/licenze/winpthreads.txt"
   leggimi segnale57.exe '%APPDATA%\\Melchior\\Segnale57' '\n  Il programma non ha una firma digitale: la prima volta Windows può mostrare un avviso di\n  SmartScreen. L’impronta del file si controlla con SHA256SUMS.txt, nella pagina della release.\n  Serve Windows 10 (1903 o successivo) o 11, a 64 bit.' '\n  The program is not signed: Windows may show a SmartScreen warning the first time. Check the\n  file against SHA256SUMS.txt on the release page. Windows 10 (1903 or later) or 11, 64-bit.' | sed 's/$/\r/' | { printf '\xef\xbb\xbf'; cat; } > "$d/LEGGIMI.txt"; pulito "$d"
   if command grep -rlaF "$vero" "$d"; then echo "percorsi locali nel pacchetto" >&2; exit 1; fi

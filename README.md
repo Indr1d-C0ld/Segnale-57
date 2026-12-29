@@ -37,9 +37,9 @@ I pacchetti stanno nella pagina delle [release](https://github.com/Indr1d-C0ld/S
 
 | Sistema | File | Come si avvia |
 |---|---|---|
-| Windows 10 (1903 o successivo) e 11, 64 bit | `segnale57-0.99.1-windows-x86_64.zip` | estrarre tutta la cartella, aprire `segnale57.exe` |
-| Debian 13 e derivate, amd64 | `segnale57_0.99.1_amd64.deb` | `sudo apt install ./segnale57_0.99.1_amd64.deb` |
-| Altri Linux recenti, x86-64 (glibc 2.38 o successiva) | `segnale57-0.99.1-linux-x86_64.tar.gz` | estrarre, avviare `./segnale57` |
+| Windows 10 (1903 o successivo) e 11, 64 bit | `segnale57-0.99.2-windows-x86_64.zip` | estrarre tutta la cartella, aprire `segnale57.exe` |
+| Debian 13 e derivate, amd64 | `segnale57_0.99.2_amd64.deb` | `sudo apt install ./segnale57_0.99.2_amd64.deb` |
+| Altri Linux recenti, x86-64 (glibc 2.38 o successiva) | `segnale57-0.99.2-linux-x86_64.tar.gz` | estrarre, avviare `./segnale57` |
 
 `SHA256SUMS.txt` contiene le impronte. Il programma per Windows non ha una firma digitale: la prima volta può comparire l'avviso di SmartScreen.
 
@@ -503,10 +503,15 @@ cd Segnale-57 && ./gioca.sh
 |---|---|
 | `engine/costruisci.sh` | compila in `engine/build` |
 | `engine/costruisci.sh --prove` | compila e lancia le [prove](#prove); servono i dischi |
+| `tools/dipendenze-windows.sh` | scarica quello che serve a compilare per Windows, 85 MB, e ne controlla l'impronta |
 | `tools/pacchetto.sh` | costruisce i pacchetti per Linux, Debian e Windows, con le impronte |
 | `segnale57 --seme N` | comincia la pellicola numero N, da 0 a 999999 |
+| `segnale57 --importa CARTELLA` | prepara le risorse dai dischi, senza aprire finestre |
+| `segnale57 --aiuto` | elenca tutte le opzioni; `--versione` dice la versione |
 
-`tools/pacchetto.sh` cerca SDL3 in `tools/deps/sysroot`; per Windows usa llvm-mingw e la SDL3 per MinGW, con le posizioni spiegate in [`tools/windows.cmake`](tools/windows.cmake).
+`tools/pacchetto.sh` cerca SDL3 in `tools/deps/sysroot`; per Windows usa llvm-mingw e la SDL3 per MinGW, che [`tools/dipendenze-windows.sh`](tools/dipendenze-windows.sh) mette in `tools/deps/windows`. Chi le ha già altrove le indica come spiega [`tools/windows.cmake`](tools/windows.cmake).
+
+Lo stile del codice sta in [`.clang-format`](.clang-format): prima di un commit, `clang-format -i` sui file toccati (versione 20 o successiva). Le tabelle impaginate a mano sono protette da `// clang-format off`. Le piccole funzioni comuni stanno in [`utile.hpp`](engine/nucleo/utile.hpp).
 
 ## La ricetta: un gioco senza i file del gioco
 
@@ -592,7 +597,7 @@ A ogni modifica GitHub compila il motore, con gli avvisi trattati come errori, e
 - **pagine** controlla che le 286 icone siano tutte diverse, che nomi e descrizioni stiano nel riquadro in due lingue, che gli annali di 40 partite interrotte e riprese tornino con lo stato e si rileggano uguali, e che ogni brano suoni e finisca. Cerca apposta le mosse rare legate agli obiettivi e clicca sui pulsanti di una schermata appena chiusa, che non devono più rispondere.
 - **opzioni** controlla che ogni impostazione si scriva, si rilegga e sia spiegata, che l'immagine riempia la finestra nei tre modi, che riassegnare un tasto funzioni nel gioco, che aprire le impostazioni fermi un minigioco, che il rallentatore non tocchi i primati e che il salvataggio automatico si riprenda.
 - **salvataggi** rovina in tre modi ognuno dei sette file che durano nel tempo e controlla che si riprenda la copia buona e che niente si copra; ricomincia, riprende e scambia le partite di prima; fa cadere il gioco e ritrova la partita; prova un disco che non accetta scritture.
-- **fondamenta** prova le scritture sicure, migliaia di archivi e caratteri con byte a caso, caratteri con misure impossibili, uno zip che si gonfia senza fine. Non chiede niente.
+- **fondamenta** prova le scritture sicure, migliaia di archivi e caratteri con byte a caso, caratteri con misure impossibili, uno zip che si gonfia senza fine, le opzioni della riga di comando, buone e sbagliate, e il diario. Non chiede niente.
 - **breve_…** sono sei confronti ridotti, senza dischi, abbastanza svelti da girare con i sanitizer.
 - **ingresso** prova il primo avvio: file rovinati, dischi uno alla volta e tutti insieme, con e senza i MIDI; le risorse rovinate apposta devono rifarsi da sole. Quelle ricostruite devono essere uguali byte per byte a quelle estratte.
 - **mod** copia tutti i pezzi del gioco in una mod e verifica che, accesa, non cambi niente; la esporta e la reinstalla; prova diciotto mod rovinate, trecento pacchi con byte a caso e uno che cerca di scrivere fuori posto; accende e spegne gli esempi controllando che la partita resti.
@@ -637,7 +642,7 @@ Questo repository ospitava *It Came From the Desert Enhanced*, un'edizione HTML/
 
 **Una mod blocca il gioco.** Al secondo avvio il gioco le tiene tutte ferme e dice quale era accesa.
 
-**Qualcosa non va.** Apri una [segnalazione](https://github.com/Indr1d-C0ld/Segnale-57/issues) con versione, sistema, numero della pellicola, giorno e che cosa hai fatto. Non allegare dischi né risorse estratte.
+**Qualcosa non va.** Apri una [segnalazione](https://github.com/Indr1d-C0ld/Segnale-57/issues) con numero della pellicola, giorno e che cosa hai fatto, e allega `diario.txt`, che sta nella cartella delle partite: dice versione, sistema, mod accese e file che non si sono potuti leggere o scrivere. È un testo semplice: rileggilo prima di mandarlo. Se il gioco è stato riaperto dopo il guasto, serve `diario-precedente.txt`. Non allegare dischi né risorse estratte.
 
 ## Che cosa manca
 

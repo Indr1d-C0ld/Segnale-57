@@ -5,17 +5,18 @@
 #include <algorithm>
 
 #include "nucleo/campagna.hpp"
+#include "nucleo/utile.hpp"
 
 namespace nucleo {
 namespace {
 constexpr int SEDE = 27, CASA = 24;
-bool contiene(const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 }  // namespace
 
 bool Campagna::jackie_alla_cava() const { return s_.nettuno.via == LIQUIDO && s_.nettuno.duello != BOB_VINTO; }
 
 std::vector<int> Campagna::mosse_nettuno() const {
-  if (!(episodi_ & NETTUNO) || s_.fase != Fase::giornata || s_.visita || s_.notte || filo_aperto() || ricoverato() || interruzione()) return {};
+  if (!(episodi_ & NETTUNO) || s_.fase != Fase::giornata || s_.visita || s_.notte || filo_aperto() || ricoverato() || interruzione())
+    return {};
   const Nettuno& n = s_.nettuno;
   if (s_.giorno == 4 && !n.via) return {CHIAVE, LIQUIDO};
   if (s_.giorno == 5 && n.via == LIQUIDO && !n.duello) return {BOB_VINTO, BOB_FERISCE, BOB_LASCIATO};
@@ -25,9 +26,11 @@ std::vector<int> Campagna::mosse_nettuno() const {
 
 void Campagna::nettuno(int id) {
   Nettuno& n = s_.nettuno;
-  const int nota = s_.giorni[7].indizio;           // quello che Jackie ha scritto a margine del registro delle pattuglie
-  if (id <= LIQUIDO) { n.via = id; s_.luogo = SEDE; }
-  else if (id < JACKIE_PARLA) {
+  const int nota = s_.giorni[7].indizio;  // quello che Jackie ha scritto a margine del registro delle pattuglie
+  if (id <= LIQUIDO) {
+    n.via = id;
+    s_.luogo = SEDE;
+  } else if (id < JACKIE_PARLA) {
     n.duello = id;
     s_.luogo = SEDE;
     if (id == BOB_FERISCE) s_.ferito = true;
@@ -40,7 +43,8 @@ void Campagna::nettuno(int id) {
   segna(Fatto::nettuno, {id, nota});
 }
 
-// Regola nostra: nel prototipo il campione serviva solo al dossier del sindaco. Qui il mattino dopo Wells ne ricava una carica, e si ricorda chi gliel'ha portato
+// Regola nostra: nel prototipo il campione serviva solo al dossier del sindaco. Qui il mattino dopo Wells ne ricava una carica, e si
+// ricorda chi gliel'ha portato
 void Campagna::referto() {
   if (s_.giorno != 5 || s_.nettuno.via != LIQUIDO) return;
   const int prima = s_.cariche;

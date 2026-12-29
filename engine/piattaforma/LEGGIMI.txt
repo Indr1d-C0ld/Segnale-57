@@ -17,6 +17,11 @@ I dischi originali
 Dove stanno partite, impostazioni e mod
   @CASA@
 
+Se qualcosa non va
+  Nella stessa cartella c'è diario.txt: dice versione, sistema, mod accese e file che non si
+  sono potuti leggere o scrivere. Si allega alla segnalazione, all'indirizzo qui in fondo. Se
+  il gioco è stato riaperto dopo il guasto, serve diario-precedente.txt.
+
 Tasti
   Frecce, Invio e mouse per tutto   F1 come si gioca   F10 impostazioni   F11 schermo intero
 
@@ -37,6 +42,11 @@ Keys
 
 Saves, settings and mods
   @CASA@
+
+If something goes wrong
+  The same folder has diario.txt: it lists version, system, active mods and files that could
+  not be read or written. Attach it to your report, at the address below. If you have reopened
+  the game since, the one to attach is diario-precedente.txt.
 
 Licenza / License: GPL-3.0 (LICENSE.txt, licenze/)
 https://github.com/Indr1d-C0ld/Segnale-57

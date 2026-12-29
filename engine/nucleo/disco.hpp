@@ -19,4 +19,7 @@ std::optional<std::string> leggi_file(const std::filesystem::path& p, std::size_
 // Cambia nome a un file che non si legge, senza coprire quelli messi da parte prima. Ritorna il nome nuovo, vuoto se non riesce
 std::filesystem::path metti_da_parte(const std::filesystem::path& p);
 
+// L'indirizzo file:// di una cartella, per chi deve aprirla: spazi, # e % non si possono lasciare come sono
+std::string indirizzo(std::string_view percorso, bool windows);
+
 }  // namespace nucleo

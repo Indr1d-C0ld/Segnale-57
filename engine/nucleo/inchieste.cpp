@@ -4,17 +4,17 @@
 #include <algorithm>
 
 #include "nucleo/campagna.hpp"
+#include "nucleo/utile.hpp"
 
 namespace nucleo {
 namespace {
 using Numeri = std::vector<int>;
-std::size_t u(int i) { return static_cast<std::size_t>(i); }
-bool contiene(const Numeri& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 int entro(int n) { return std::clamp(n, -3, 3); }
 constexpr int STAR = 33, LABORATORIO = 26, ELMER = 11;
 
 const std::vector<Numeri> FAMIGLIE{{5, 6}, {25, 26, 27}};
-const std::vector<Numeri> LAVORO{{0, 29}, {1, 16}, {2, 21}, {3, 4}, {7, 8}, {9, 12}, {10, 37}, {11, 35}, {12, 13}, {14, 15, 16}, {17, 30}, {18, 19}, {20, 25}, {22, 23, 24}, {28, 29}, {31, 32, 33}, {34, 4}, {36, 8}};
+const std::vector<Numeri> LAVORO{{0, 29},      {1, 16},  {2, 21},  {3, 4},   {7, 8},       {9, 12},  {10, 37},     {11, 35}, {12, 13},
+                                 {14, 15, 16}, {17, 30}, {18, 19}, {20, 25}, {22, 23, 24}, {28, 29}, {31, 32, 33}, {34, 4},  {36, 8}};
 constexpr std::array<std::array<int, 2>, 4> FIAMME{{{1, 36}, {7, 30}, {28, 29}, {18, 35}}};
 }  // namespace
 
@@ -29,7 +29,11 @@ std::vector<Numeri> Campagna::cerchi(int tipo) const {
 
 std::vector<Vicino> Campagna::cerchia(int chi) const {
   std::vector<Vicino> v;
-  for (int k = 0; k < 3; ++k) for (const Numeri& g : cerchi(k)) if (contiene(g, chi)) for (const int j : g) if (j != chi) v.push_back({j, k});
+  for (int k = 0; k < 3; ++k)
+    for (const Numeri& g : cerchi(k))
+      if (contiene(g, chi))
+        for (const int j : g)
+          if (j != chi) v.push_back({j, k});
   return v;
 }
 
@@ -38,27 +42,38 @@ void Campagna::notte_cerchi() {
   std::array<bool, ABITANTI> scosso{};
   for (int i = 0; i < ABITANTI; ++i) {
     posti[u(i)] = dove_abitante(i);
-    for (const Memoria& m : s_.gente[u(i)].diario) if (m.giorno == s_.giorno && (m.cosa == Cosa::perso || m.cosa == Cosa::fuga || m.cosa == Cosa::fuliggine || m.cosa == Cosa::pensiero)) scosso[u(i)] = true;
+    for (const Memoria& m : s_.gente[u(i)].diario)
+      if (m.giorno == s_.giorno && (m.cosa == Cosa::perso || m.cosa == Cosa::fuga || m.cosa == Cosa::fuliggine || m.cosa == Cosa::pensiero))
+        scosso[u(i)] = true;
   }
-  const auto servizio = [&](int i) { const Intento k = s_.gente[u(i)].intento; return k == Intento::radio || k == Intento::ronda; };
+  const auto servizio = [&](int i) {
+    const Intento k = s_.gente[u(i)].intento;
+    return k == Intento::radio || k == Intento::ronda;
+  };
   std::vector<std::pair<int, int>> chiamate;
   for (int i = 0; i < ABITANTI; ++i) {
     Abitante& r = s_.gente[u(i)];
     if (scosso[u(i)]) r.scosso = s_.giorno;
     if (r.scosso >= 0 && s_.giorno > r.scosso) r.umore = entro(r.umore - 1);
     if (scosso[u(i)] || r.energia < 2 || servizio(i) || r.intento == Intento::bloccato) continue;
-    for (const auto& [j, tipo] : cerchia(i)) if (scosso[u(j)] && simpatia(i, j) >= 0) { chiamate.emplace_back(i, j); break; }
+    for (const auto& [j, tipo] : cerchia(i))
+      if (scosso[u(j)] && simpatia(i, j) >= 0) {
+        chiamate.emplace_back(i, j);
+        break;
+      }
   }
-  for (const auto& [i, j] : chiamate) {            // chi sta bene telefona; per vedersi di persona bisogna essere nello stesso posto
+  for (const auto& [i, j] : chiamate) {  // chi sta bene telefona; per vedersi di persona bisogna essere nello stesso posto
     Abitante& b = s_.gente[u(j)];
-    --s_.gente[u(i)].energia; b.umore = entro(b.umore + 1);
+    --s_.gente[u(i)].energia;
+    b.umore = entro(b.umore + 1);
     lega(j, i, 1);
     ricorda(i, Cosa::telefonata, j, posti[u(i)]);
     ricorda(j, Cosa::conforto, i, posti[u(j)]);
   }
   const Numeri f = cerchi(2).front();
   if (!posti[u(f[0])] || posti[u(f[0])] != posti[u(f[1])]) return;
-  for (const int i : f) if (scosso[u(i)] || (s_.invito && s_.invito->chi == i) || s_.gente[u(i)].energia < 1 || servizio(i)) return;
+  for (const int i : f)
+    if (scosso[u(i)] || (s_.invito && s_.invito->chi == i) || s_.gente[u(i)].energia < 1 || servizio(i)) return;
   for (const auto& [i, j] : {std::pair{f[0], f[1]}, std::pair{f[1], f[0]}}) {
     const bool gelo = simpatia(i, j) < 0;
     ricorda(i, gelo ? Cosa::gelo : Cosa::appuntamento, j, posti[u(i)]);
@@ -90,13 +105,16 @@ bool Campagna::apri_visita() {
   const auto [i, luogo] = *s_.invito;
   Abitante& r = s_.gente[u(i)];
   s_.invito.reset();
-  if (r.tradito || std::any_of(r.diario.begin(), r.diario.end(), [&](const Memoria& m) { return m.giorno == s_.giorno && (m.cosa == Cosa::fuga || m.cosa == Cosa::perso); })) {
+  if (r.tradito || std::any_of(r.diario.begin(), r.diario.end(), [&](const Memoria& m) {
+        return m.giorno == s_.giorno && (m.cosa == Cosa::fuga || m.cosa == Cosa::perso);
+      })) {
     ricorda(i, Cosa::disdetta, -1, luogo);
     segna(Fatto::paese, {i, static_cast<int>(r.diario.size()) - 1});
     return false;
   }
   const int j = r.trama.compagno, qui = dove_abitante(i);
-  s_.visita = Visita{i, luogo, {}, qui == dove_abitante(j) && simpatia(i, j) > 0 && simpatia(j, i) >= 0 && s_.gente[u(j)].energia >= 2 && !occupato(qui)};
+  s_.visita = Visita{
+      i, luogo, {}, qui == dove_abitante(j) && simpatia(i, j) > 0 && simpatia(j, i) >= 0 && s_.gente[u(j)].energia >= 2 && !occupato(qui)};
   return true;
 }
 
@@ -121,8 +139,9 @@ bool Campagna::serata(int id) {
   if (id == SALUTA) {
     const bool guardato = !v.viste.empty() || v.ancora;
     const int ritardo = 20 * (static_cast<int>(v.viste.size()) + v.ancora);
-    if (r.casa.giorno >= 0) {                      // si torna: i documenti già visti restano visti
-      ++r.casa.visite; r.casa.ultima = s_.giorno;
+    if (r.casa.giorno >= 0) {  // si torna: i documenti già visti restano visti
+      ++r.casa.visite;
+      r.casa.ultima = s_.giorno;
       r.casa.viste.insert(r.casa.viste.end(), v.viste.begin(), v.viste.end());
       if (Fascicolo& f = r.fascicolo; !f.chiuso) {
         if (contiene(v.viste, 1) && !f.foto) f.foto = Fascicolo::a_casa;
@@ -140,14 +159,20 @@ bool Campagna::serata(int id) {
   }
   v.viste.push_back(k);
   if (k == 0) {
-    ++r.confidenza; r.scosso = -1; r.umore = entro(r.umore + 1);
+    ++r.confidenza;
+    r.scosso = -1;
+    r.umore = entro(r.umore + 1);
     if (r.finito < 0) ++r.progresso;
     r.geloso = false;
   } else if (k == 1) r.trama.foto = true;
   else {
-    lega(i, j, 2); lega(j, i, 1);
+    lega(i, j, 2);
+    lega(j, i, 1);
     if (r.trama.esito == Trama::aperta && r.trama.giorno > s_.giorno + 1) r.trama.giorno = s_.giorno + 1;
-    if (v.ospite) { ++s_.gente[u(j)].confidenza; ricorda(j, Cosa::ospite, i, luogo); }
+    if (v.ospite) {
+      ++s_.gente[u(j)].confidenza;
+      ricorda(j, Cosa::ospite, i, luogo);
+    }
   }
   ricorda(i, k == 0 ? Cosa::pagina : k == 1 ? Cosa::fotografia : Cosa::missiva, k == 2 ? j : -1, luogo);
   segna(Fatto::casa, {i, static_cast<int>(r.diario.size()) - 1});
@@ -156,21 +181,24 @@ bool Campagna::serata(int id) {
 
 // ---- I fascicoli ---------------------------------------------------------------------------------------------------
 
-Tragitto Campagna::strada_breve(int da, int a) const {      // i tempi di prima dell'invasione: senza intralci
+Tragitto Campagna::strada_breve(int da, int a) const {  // i tempi di prima dell'invasione: senza intralci
   static const Orari* di = nullptr;
   static std::vector<std::vector<Tragitto>> brevi;
   if (di != orari_) {
     di = orari_;
     brevi.assign(LUOGHI, std::vector<Tragitto>(LUOGHI));
-    for (const int x : visibili_) for (const int y : visibili_) brevi[u(x)][u(y)].minuti = orari_->minuti[u(x)][u(y)];
-    for (const int k : visibili_) for (const int x : visibili_) for (const int y : visibili_) {
-      const Tragitto p = brevi[u(x)][u(k)], q = brevi[u(k)][u(y)];
-      if (p.minuti + q.minuti >= brevi[u(x)][u(y)].minuti) continue;
-      Tragitto t{p.minuti + q.minuti, p.via};
-      t.via.push_back(k);
-      t.via.insert(t.via.end(), q.via.begin(), q.via.end());
-      brevi[u(x)][u(y)] = std::move(t);
-    }
+    for (const int x : visibili_)
+      for (const int y : visibili_) brevi[u(x)][u(y)].minuti = orari_->minuti[u(x)][u(y)];
+    for (const int k : visibili_)
+      for (const int x : visibili_)
+        for (const int y : visibili_) {
+          const Tragitto p = brevi[u(x)][u(k)], q = brevi[u(k)][u(y)];
+          if (p.minuti + q.minuti >= brevi[u(x)][u(y)].minuti) continue;
+          Tragitto t{p.minuti + q.minuti, p.via};
+          t.via.push_back(k);
+          t.via.insert(t.via.end(), q.via.begin(), q.via.end());
+          brevi[u(x)][u(y)] = std::move(t);
+        }
   }
   return brevi[u(da)][u(a)];
 }
@@ -179,7 +207,8 @@ void Campagna::apri_fascicolo(int i) {
   Abitante& r = s_.gente[u(i)];
   const int da = r.trama.indizio;
   Numeri mete;
-  for (const int p : visibili_) if (p != da && strada_breve(da, p).minuti >= 15) mete.push_back(p);
+  for (const int p : visibili_)
+    if (p != da && strada_breve(da, p).minuti >= 15) mete.push_back(p);
   const auto pesca = [&](int k) { return sorte(i, 410 + k); };
   Fascicolo f;
   f.aperto = true;
@@ -213,7 +242,10 @@ std::vector<int> Campagna::mosse_fascicolo(int i) const {
     if (qui(STAR)) metti(INTERCETTA);
   }
   if (f.foto && !f.preso && qui(r.trama.indizio) && spesi() <= 240) metti(PRENDI);
-  if (f.foto && f.lettera && !f.risolto) { metti(REGGE); metti(NON_REGGE); }
+  if (f.foto && f.lettera && !f.risolto) {
+    metti(REGGE);
+    metti(NON_REGGE);
+  }
   if (f.risolto && f.preso) {
     const Ronda* w = ronda();
     if (qui(LABORATORIO) && w && w->serve > 1 && !w->esito && adesso() + 30 <= 18 * 60) metti(A_WELLS);
@@ -235,38 +267,63 @@ bool Campagna::indaga(int id) {
   s_.registro.push_back(id);
   Cosa cosa = Cosa::verifica;
   switch (k) {
-    case RISTAMPA: f.foto = Fascicolo::star; r.trama.foto = true; cosa = Cosa::ristampa; break;
-    case CHIEDI_LETTERA: f.lettera = Fascicolo::testimone; ++b.confidenza; cosa = Cosa::copia; break;
+    case RISTAMPA:
+      f.foto = Fascicolo::star;
+      r.trama.foto = true;
+      cosa = Cosa::ristampa;
+      break;
+    case CHIEDI_LETTERA:
+      f.lettera = Fascicolo::testimone;
+      ++b.confidenza;
+      cosa = Cosa::copia;
+      break;
     case INTERCETTA:
-      f.lettera = Fascicolo::star; r.confidenza = std::max(0, r.confidenza - 1); b.umore = entro(b.umore - 1);
+      f.lettera = Fascicolo::star;
+      r.confidenza = std::max(0, r.confidenza - 1);
+      b.umore = entro(b.umore - 1);
       pubblica(i, Fama::posta, p, qui);
       cosa = Cosa::intercettata;
       break;
-    case PRENDI: f.preso = true; f.preso_il = s_.giorno; r.progresso += r.finito < 0; cosa = Cosa::reperto; break;
-    case REGGE: case NON_REGGE:
+    case PRENDI:
+      f.preso = true;
+      f.preso_il = s_.giorno;
+      r.progresso += r.finito < 0;
+      cosa = Cosa::reperto;
+      break;
+    case REGGE:
+    case NON_REGGE:
       ++f.tentativi;
       f.risolto = (k == REGGE) == alibi_regge(i);
       cosa = f.risolto ? Cosa::verifica : Cosa::errore;
       break;
     default:
-      f.chiuso = k; f.finito = s_.giorno;
+      f.chiuso = k;
+      f.finito = s_.giorno;
       if (k == A_WELLS) {
         Ronda& w = s_.contea.ronde.back();
-        f.meta = w.luogo; f.aiuto = 12 + (contiene(r.casa.viste, 0) ? 3 : 0);
+        f.meta = w.luogo;
+        f.aiuto = 12 + (contiene(r.casa.viste, 0) ? 3 : 0);
         w.serve = std::max(1, w.serve - f.aiuto);
         f.dopo = w.serve;
         int& sicuro = s_.contea.sicuro[u(w.luogo)];
         sicuro = std::max(sicuro, s_.giorno + 2);
         cosa = Cosa::laboratorio;
       } else if (k == RESTITUISCI) {
-        lega(i, p, 2); lega(p, i, 2);
-        r.confidenza += 2; r.geloso = false; ++b.confidenza;
+        lega(i, p, 2);
+        lega(p, i, 2);
+        r.confidenza += 2;
+        r.geloso = false;
+        ++b.confidenza;
         if (r.finito < 0) r.progresso += 2;
         if (b.finito < 0) ++b.progresso;
         cosa = Cosa::restituito;
       } else {
-        ++s_.cariche; b.umore = -3; b.confidenza = 0; r.umore = entro(r.umore - 1);
-        lega(p, i, -2); lega(i, p, -1);
+        ++s_.cariche;
+        b.umore = -3;
+        b.confidenza = 0;
+        r.umore = entro(r.umore - 1);
+        lega(p, i, -2);
+        lega(i, p, -1);
         pubblica(p, Fama::ricatto, i, qui);
         cosa = Cosa::ricatto;
       }
@@ -281,12 +338,17 @@ bool Campagna::indaga(int id) {
 
 void Campagna::devia(int i, int a, Intento perche) {
   Tratta& t = s_.gente[u(i)].tratta;
-  t.a = a; t.arriva = t.parte + tragitto(t.da, a);
+  t.a = a;
+  t.arriva = t.parte + tragitto(t.da, a);
   s_.gente[u(i)].intento = perche;
 }
 
 void Campagna::giornata_ombre() {
-  for (Ombra& f : s_.ombre) if (f.chiusa && f.chiusa_il == s_.giorno - 1 && ronda()) { s_.contea.ronde.back().forza += 3; f.resa = s_.giorno; }
+  for (Ombra& f : s_.ombre)
+    if (f.chiusa && f.chiusa_il == s_.giorno - 1 && ronda()) {
+      s_.contea.ronde.back().forza += 3;
+      f.resa = s_.giorno;
+    }
   const auto pesca = [&](int k) { return mischia(s_.seme, 0, 0, k); };
   const std::array<int, 3> giorni{0, 4 + static_cast<int>(pesca(650) % 2), 8 + static_cast<int>(pesca(651) % 2)};
   for (int n = 0; n < 3; ++n) {
@@ -300,8 +362,12 @@ void Campagna::giornata_ombre() {
     f.protetto = gruppo[0] == a ? gruppo[1] : gruppo[0];
     const auto rango = [&](int j, int k) { return static_cast<int>(sorte(j, k) % 100); };
     Numeri sospetti;
-    for (int j = 6; j < ABITANTI; ++j) if (j != ELMER && j != a && j != f.protetto) sospetti.push_back(j);
-    std::stable_sort(sospetti.begin(), sospetti.end(), [&](int x, int y) { const int p = simpatia(a, x), q = simpatia(a, y); return p != q ? p < q : rango(x, 604) < rango(y, 604); });
+    for (int j = 6; j < ABITANTI; ++j)
+      if (j != ELMER && j != a && j != f.protetto) sospetti.push_back(j);
+    std::stable_sort(sospetti.begin(), sospetti.end(), [&](int x, int y) {
+      const int p = simpatia(a, x), q = simpatia(a, y);
+      return p != q ? p < q : rango(x, 604) < rango(y, 604);
+    });
     f.accusato = sospetti.front();
     sospetti.erase(sospetti.begin());
     const auto voto = [&](int j) { return s_.gente[u(j)].trama.audace * 15 + simpatia(j, f.accusato) * 21 + rango(j, 605); };
@@ -309,7 +375,8 @@ void Campagna::giornata_ombre() {
     f.segugio = sospetti.front();
     f.mente = rango(a, 606) < std::max(20, std::min(85, 55 + 10 * simpatia(a, f.protetto) - 6 * simpatia(a, f.accusato)));
     Numeri luoghi;
-    for (const int p : visibili_) if (accessibile(p) && p != STAR && p != 18 && p != 20) luoghi.push_back(p);
+    for (const int p : visibili_)
+      if (accessibile(p) && p != STAR && p != 18 && p != 20) luoghi.push_back(p);
     f.luogo = luoghi.empty() ? STAR : luoghi[sorte(a, 607) % luoghi.size()];
     f.merce = static_cast<int>(sorte(a, 608) % 4);
     f.targa = 100 + static_cast<int>(sorte(f.protetto, 609) % 900);
@@ -321,7 +388,8 @@ void Campagna::giornata_ombre() {
   for (Ombra& f : s_.ombre) {
     if (f.chiusa) continue;
     Abitante& via = s_.gente[u(f.accusato)];
-    if (s_.giorno - f.giorno == 1 && !f.tregua && via.energia > 1 && via.intento != Intento::riparo) {      // il giorno dopo l'accusa si tiene alla larga
+    if (s_.giorno - f.giorno == 1 && !f.tregua && via.energia > 1 &&
+        via.intento != Intento::riparo) {  // il giorno dopo l'accusa si tiene alla larga
       for (const int p : profilo(f.accusato).luoghi) {
         if (p == via.tratta.da || !accessibile(p) || p == f.luogo) continue;
         devia(f.accusato, p, Intento::nascosto);
@@ -331,32 +399,41 @@ void Campagna::giornata_ombre() {
       }
     }
     const Abitante& r = s_.gente[u(f.segugio)];
-    if (!f.registro_da && r.intento != Intento::nascosto && accessibile(f.luogo) && r.energia > 1 && (r.intento == Intento::lavoro || r.intento == Intento::visita || r.intento == Intento::evita || r.intento == Intento::scontro)) devia(f.segugio, f.luogo, Intento::cerca);
+    if (!f.registro_da && r.intento != Intento::nascosto && accessibile(f.luogo) && r.energia > 1 &&
+        (r.intento == Intento::lavoro || r.intento == Intento::visita || r.intento == Intento::evita || r.intento == Intento::scontro))
+      devia(f.segugio, f.luogo, Intento::cerca);
   }
 }
 
-int Campagna::scadenza_ombra(const Ombra& f) const { return std::max(f.giorno + 3, (f.copia_da ? f.copia_il : f.giorno) + 1) + (f.domande ? 1 : 0); }
+int Campagna::scadenza_ombra(const Ombra& f) const {
+  return std::max(f.giorno + 3, (f.copia_da ? f.copia_il : f.giorno) + 1) + (f.domande ? 1 : 0);
+}
 
 void Campagna::notte_ombre() {
   for (Ombra& f : s_.ombre) {
     if (f.chiusa) continue;
     Abitante& r = s_.gente[u(f.segugio)];
     if (!f.registro_da && dove_abitante(f.segugio) == f.luogo && accessibile(f.luogo) && r.intento == Intento::cerca) {
-      f.registro_da = f.segugio + 1; f.registro_il = s_.giorno;
+      f.registro_da = f.segugio + 1;
+      f.registro_il = s_.giorno;
       r.energia = std::max(0, r.energia - 1);
       ricorda(f.segugio, Cosa::cancello, f.accusato, f.luogo);
     }
     if (!f.copia_da && f.registro_da && s_.giorno > f.registro_il && accessibile(STAR)) {
-      f.copia_da = f.segugio + 1; f.copia_il = s_.giorno;
+      f.copia_da = f.segugio + 1;
+      f.copia_il = s_.giorno;
       ricorda(f.segugio, Cosa::carbone, f.testimone, STAR);
     }
-    if (f.registro_da && f.copia_da && s_.giorno >= scadenza_ombra(f)) chiudi_ombra(f, simpatia(f.segugio, f.mente ? f.testimone : f.accusato) <= 0 && r.trama.audace >= 3 ? PUBBLICA : MEDIA, f.segugio);
+    if (f.registro_da && f.copia_da && s_.giorno >= scadenza_ombra(f))
+      chiudi_ombra(f, simpatia(f.segugio, f.mente ? f.testimone : f.accusato) <= 0 && r.trama.audace >= 3 ? PUBBLICA : MEDIA, f.segugio);
   }
 }
 
 void Campagna::chiudi_ombra(Ombra& f, int come, int chi) {
   const int a = f.testimone, b = f.protetto, t = f.accusato, autore = f.mente ? b : t;
-  f.chiusa = come; f.chiusa_il = s_.giorno; f.chiusa_da = chi;
+  f.chiusa = come;
+  f.chiusa_il = s_.giorno;
+  f.chiusa_da = chi;
   if (come == PUBBLICA) {
     lega(t, a, f.mente ? -2 : -1);
     if (f.mente) lega(b, a, -2);
@@ -368,7 +445,8 @@ void Campagna::chiudi_ombra(Ombra& f, int come, int chi) {
       s_.gente[u(autore)].confidenza = 0;
     }
   } else {
-    lega(t, a, 2); lega(a, t, 1);
+    lega(t, a, 2);
+    lega(a, t, 1);
     for (const int i : {t, a}) {
       Abitante& r = s_.gente[u(i)];
       r.confidenza += chi < 0;
@@ -402,9 +480,18 @@ bool Campagna::insegui(int id) {
   scorre(fine - 1);
   spendi(30);
   s_.registro.push_back(id);
-  if (k == CANCELLO) { f.registro_da = Ombra::DOC; f.registro_il = s_.giorno; }
-  if (k == CARBONE) { f.copia_da = Ombra::DOC; f.copia_il = s_.giorno; }
-  if (k == DOMANDA && ++f.domande == 2) { lega(f.testimone, f.accusato, 1); f.tregua = true; }
+  if (k == CANCELLO) {
+    f.registro_da = Ombra::DOC;
+    f.registro_il = s_.giorno;
+  }
+  if (k == CARBONE) {
+    f.copia_da = Ombra::DOC;
+    f.copia_il = s_.giorno;
+  }
+  if (k == DOMANDA && ++f.domande == 2) {
+    lega(f.testimone, f.accusato, 1);
+    f.tregua = true;
+  }
   if (k >= PUBBLICA) chiudi_ombra(f, k, -1);
   else ricorda(f.testimone, k == CANCELLO ? Cosa::cancello : k == CARBONE ? Cosa::carbone : Cosa::domande, f.accusato, s_.luogo);
   const int i = k >= PUBBLICA ? f.accusato : f.testimone;

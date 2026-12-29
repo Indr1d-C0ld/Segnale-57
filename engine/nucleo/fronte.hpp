@@ -10,17 +10,17 @@ namespace nucleo {
 
 struct Stato_fronte {
   std::uint32_t seme = 0;
-  int zona = 0, settore = 0, turno = 1, jet = 2, esito = 0;               // settore: il posto del disegno fra i 99; esito: 80 più i carri perduti
+  int zona = 0, settore = 0, turno = 1, jet = 2, esito = 0;  // settore: il posto del disegno fra i 99; esito: 80 più i carri perduti
   bool tempesta = false;
   std::array<int, 3> corazza{25, 25, 25};
-  std::array<std::vector<int>, 3> linee;                                  // le distanze dal carro, in ordine: a 1 la formica morde
-  std::array<std::array<int, 2>, 7> ondate{};                             // le due linee che ricevono rinforzi dopo ogni turno
+  std::array<std::vector<int>, 3> linee;       // le distanze dal carro, in ordine: a 1 la formica morde
+  std::array<std::array<int, 2>, 7> ondate{};  // le due linee che ricevono rinforzi dopo ogni turno
 };
 
-struct Cronaca_fronte {                                                   // novità del motore: il registro della battaglia
-  std::array<int, 3> uccise{}, morsi{};                                   // per linea
-  int cannonate = 0, jet = 0, per_jet = 0;                                // per_jet: formiche uccise dal cielo
-  std::vector<int> pressione;                                             // quante formiche in campo all'inizio di ogni turno
+struct Cronaca_fronte {                     // novità del motore: il registro della battaglia
+  std::array<int, 3> uccise{}, morsi{};     // per linea
+  int cannonate = 0, jet = 0, per_jet = 0;  // per_jet: formiche uccise dal cielo
+  std::vector<int> pressione;               // quante formiche in campo all'inizio di ogni turno
 };
 
 class Fronte {
@@ -31,11 +31,12 @@ class Fronte {
   const Stato_fronte& stato() const { return s_; }
   const Cronaca_fronte& cronaca() const { return c_; }
   bool posso(int ordine) const;
-  bool ordina(int ordine);                                                // false, e niente cambia, se non si può
-  int consiglio() const;                                                  // l'ordine migliore, sapendo tutto quello che arriverà; -1 se è finita
-  int salvabili() const;                                                  // quanti carri si salvano ancora giocando al meglio
+  bool ordina(int ordine);  // false, e niente cambia, se non si può
+  int consiglio() const;    // l'ordine migliore, sapendo tutto quello che arriverà; -1 se è finita
+  int salvabili() const;    // quanti carri si salvano ancora giocando al meglio
   const std::vector<int>& registro() const { return registro_; }
   bool ripeti(const std::vector<int>& r);
+
  private:
   Stato_fronte s_;
   Cronaca_fronte c_;

@@ -1,7 +1,7 @@
 # Compilare Segnale 57 per Windows x86-64 da Linux, con llvm-mingw (clang, libc++, UCRT) e la SDL3 per MinGW.
 #   LLVM_MINGW   cartella di llvm-mingw                                     https://github.com/mstorsjo/llvm-mingw/releases
 #   SDL3_MINGW   cartella x86_64-w64-mingw32 di SDL3-devel-…-mingw          https://github.com/libsdl-org/SDL/releases
-# Senza le due variabili si guarda in tools/deps/windows/llvm-mingw e tools/deps/windows/sdl3.
+# Senza le due variabili si guarda in tools/deps/windows/llvm-mingw e tools/deps/windows/sdl3: ce li mette tools/dipendenze-windows.sh.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 foreach(v LLVM_MINGW:llvm-mingw SDL3_MINGW:sdl3)
@@ -13,7 +13,7 @@ foreach(v LLVM_MINGW:llvm-mingw SDL3_MINGW:sdl3)
     set(${nome} "${CMAKE_CURRENT_LIST_DIR}/deps/windows/${posto}")
   endif()
   if(NOT EXISTS "${${nome}}")
-    message(FATAL_ERROR "manca ${nome}: vedi tools/windows.cmake")
+    message(FATAL_ERROR "manca ${${nome}}: lo prepara tools/dipendenze-windows.sh, oppure si indica con ${nome}")
   endif()
 endforeach()
 set(tripla x86_64-w64-mingw32)

@@ -4,11 +4,11 @@
 #include <cstdlib>
 
 #include "nucleo/incendio.hpp"
+#include "nucleo/utile.hpp"
 
 namespace nucleo {
 
 namespace {
-std::size_t u(int i) { return static_cast<std::size_t>(i); }
 constexpr int LONTANO = 65535;
 }  // namespace
 
@@ -25,7 +25,8 @@ Volo::Volo(const Terra& terra, std::uint32_t seme, int capitolo, bool libero) : 
   for (std::uint32_t n = 0; n < seme; ++n) tira();
   for (auto& c : carta_) c = static_cast<std::uint8_t>(c ? c - 1 : 127 + tira());
   std::vector<int> possibili;
-  for (int p = 0; p < VN; ++p) if (!terra.mondo[u(p)] && distanza(BASE, p) == 6 + capitolo) possibili.push_back(p);
+  for (int p = 0; p < VN; ++p)
+    if (!terra.mondo[u(p)] && distanza(BASE, p) == 6 + capitolo) possibili.push_back(p);
   s_.posto = BASE;
   s_.scia = {BASE};
   s_.bersaglio = possibili[(static_cast<std::size_t>(seme) * 31 + u(capitolo) * 17) % possibili.size()];
@@ -44,19 +45,20 @@ std::vector<int> Volo::rotte(int da) const {
   std::vector<int> d(u(VN), LONTANO);
   std::vector<std::vector<int>> coda{{da}};
   d[u(da)] = 0;
-  for (std::size_t k = 0; k < coda.size(); ++k) for (std::size_t j = 0; j < coda[k].size(); ++j) {
-    const int p = coda[k][j];
-    if (d[u(p)] != static_cast<int>(k)) continue;
-    for (int v = 0; v < 4; ++v) {
-      const int q = vicino(p, v);
-      if (q < 0) continue;
-      const int c = static_cast<int>(k) + costo(q);
-      if (c >= d[u(q)]) continue;
-      d[u(q)] = c;
-      if (coda.size() <= u(c)) coda.resize(u(c) + 1);
-      coda[u(c)].push_back(q);
+  for (std::size_t k = 0; k < coda.size(); ++k)
+    for (std::size_t j = 0; j < coda[k].size(); ++j) {
+      const int p = coda[k][j];
+      if (d[u(p)] != static_cast<int>(k)) continue;
+      for (int v = 0; v < 4; ++v) {
+        const int q = vicino(p, v);
+        if (q < 0) continue;
+        const int c = static_cast<int>(k) + costo(q);
+        if (c >= d[u(q)]) continue;
+        d[u(q)] = c;
+        if (coda.size() <= u(c)) coda.resize(u(c) + 1);
+        coda[u(c)].push_back(q);
+      }
     }
-  }
   return d;
 }
 
@@ -64,7 +66,11 @@ int Volo::consiglio(int meta) const {
   if (meta == s_.posto) return -1;
   const auto d = rotte(meta);
   int k = -1, meglio = LONTANO;
-  for (int v = 0; v < 4; ++v) if (const int q = vicino(s_.posto, v); q >= 0 && d[u(q)] < meglio) { meglio = d[u(q)]; k = v; }
+  for (int v = 0; v < 4; ++v)
+    if (const int q = vicino(s_.posto, v); q >= 0 && d[u(q)] < meglio) {
+      meglio = d[u(q)];
+      k = v;
+    }
   return k;
 }
 
@@ -73,7 +79,8 @@ std::vector<int> Volo::rotta(int meta) const {
   std::vector<int> r;
   for (int p = s_.posto; p != meta;) {
     int k = -1;
-    for (int v = 0; v < 4; ++v) if (const int q = vicino(p, v); q >= 0 && (k < 0 || d[u(q)] < d[u(k)])) k = q;
+    for (int v = 0; v < 4; ++v)
+      if (const int q = vicino(p, v); q >= 0 && (k < 0 || d[u(q)] < d[u(k)])) k = q;
     r.push_back(p = k);
   }
   return r;
@@ -105,12 +112,15 @@ void Volo::salta(int p) {
   s_.scia = {p};
 }
 
-bool Volo::ripeti(const std::vector<int>& r) { return std::all_of(r.begin(), r.end(), [&](int v) { return vola(v); }); }
+bool Volo::ripeti(const std::vector<int>& r) {
+  return std::all_of(r.begin(), r.end(), [&](int v) { return vola(v); });
+}
 
 std::string impronta(const Volo& v) {
   const Stato_volo& s = v.stato();
   std::string o;
-  for (const int k : {s.posto, s.bersaglio, s.serbatoio, s.capacita, s.esito, static_cast<int>(s.foto), static_cast<int>(s.scia.size())}) o += std::to_string(k) + ",";
+  for (const int k : {s.posto, s.bersaglio, s.serbatoio, s.capacita, s.esito, static_cast<int>(s.foto), static_cast<int>(s.scia.size())})
+    o += std::to_string(k) + ",";
   for (int k = 0; k < 4; ++k) o += v.posso(k) ? '1' : '0';
   return o;
 }

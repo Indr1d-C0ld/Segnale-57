@@ -1,22 +1,40 @@
 #pragma once
-// Main Street dopo il coprifuoco: quattro facciate, le finestre che si accendono, il Doc che si sposta a piedi o in auto, le formiche nei vicoli.
+// Main Street dopo il coprifuoco: quattro facciate, le finestre che si accendono, il Doc che si sposta a piedi o in auto, le formiche nei
+// vicoli.
 #include "grafica/archivio.hpp"
 #include "grafica/tela.hpp"
 #include "nucleo/campagna.hpp"
 
 class Viale {
  public:
-  struct Ospite { int finestra, chi; };                                  // chi si vede controluce, e dove
-  struct Sera { int dove = 0; nucleo::Cielo cielo = nucleo::Cielo::sereno; std::vector<Ospite> ospiti; int agguato = -1; std::array<bool, 4> chiusa{}; };
+  // chi si vede controluce, e dove
+  struct Ospite {
+    int finestra, chi;
+  };
+  struct Sera {
+    int dove = 0;
+    nucleo::Cielo cielo = nucleo::Cielo::sereno;
+    std::vector<Ospite> ospiti;
+    int agguato = -1;
+    std::array<bool, 4> chiusa{};
+  };
   explicit Viale(const grafica::Archivio& a) : a_(&a) {}
-  void passo() { ++t_; if (viaggio_ < DURATA) ++viaggio_; }
-  void parti(int da, bool piedi, bool formiche) { da_ = da; piedi_ = piedi; formiche_ = formiche; viaggio_ = 0; }
+  void passo() {
+    ++t_;
+    if (viaggio_ < DURATA) ++viaggio_;
+  }
+  void parti(int da, bool piedi, bool formiche) {
+    da_ = da;
+    piedi_ = piedi;
+    formiche_ = formiche;
+    viaggio_ = 0;
+  }
   void ferma() { viaggio_ = DURATA; }
   bool in_moto() const { return viaggio_ < DURATA; }
   void disegna(grafica::Tela& t, const Sera& s);
   void colori(grafica::Tavolozza& p) const;
   static int porta(int k) { return std::array{136, 380, 625, 916}[static_cast<std::size_t>(k)]; }
-  static std::pair<int, int> finestra(int k, int quale);                 // il centro del davanzale
+  static std::pair<int, int> finestra(int k, int quale);  // il centro del davanzale
  private:
   static constexpr int DURATA = 34, BERLINA = 244, BERLINA_H = 80;
   void prepara();

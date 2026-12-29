@@ -1,6 +1,7 @@
 #pragma once
 // I dischi originali di chi gioca: li legge, ne spacchetta i pezzi e con la ricetta (data/ricetta.bin) rifà risorse.bin e testi.tsv.
-// La ricetta contiene soltanto il materiale nostro: quello di Cinemaware è scritto come «copia tanti byte da qui» e senza i dischi non esiste.
+// La ricetta contiene soltanto il materiale nostro: quello di Cinemaware è scritto come «copia tanti byte da qui» e senza i dischi non
+// esiste.
 // Accetta i tre dischi Amiga come .zip o .adf, con qualunque nome, e se ci sono i .MID della versione DOS.
 #include <array>
 #include <cstdint>
@@ -27,14 +28,18 @@ class Originali {
   bool disco(int i) const { return !dischi_[static_cast<std::size_t>(i)].empty(); }
   bool completi() const { return disco(0) && disco(1) && disco(2); }
   const std::map<std::string, Byte>& midi() const { return midi_; }
-  int estranei() const { return estranei_; }                                   // dischi Amiga veri, ma di un'altra edizione
-  int saltati() const { return saltati_; }                                     // archivi rovinati o troppo grandi
+  int estranei() const { return estranei_; }  // dischi Amiga veri, ma di un'altra edizione
+  int saltati() const { return saltati_; }    // archivi rovinati o troppo grandi
   // Quanto si è disposti a leggere: chi sceglie per sbaglio la cartella dei download non deve aspettare minuti né finire la memoria
-  static constexpr std::size_t MISURA_ZIP = std::size_t{256} << 20, MISURA_LETTA = std::size_t{1024} << 20, MISURA_APERTA = std::size_t{256} << 20;
+  static constexpr std::size_t MISURA_ZIP = std::size_t{256} << 20, MISURA_LETTA = std::size_t{1024} << 20,
+                               MISURA_APERTA = std::size_t{256} << 20;
   // Tutto ciò da cui si può copiare, sempre nello stesso ordine
   Byte miniera() const;
+
  private:
-  void guarda(const std::string& nome, const Byte& b, int profondo, std::size_t& resta);
+  // Vero se si è letto tutto; falso se un archivio è rovinato, in parte o per intero, o troppo grande
+  bool guarda(const std::string& nome, const Byte& b, int profondo, std::size_t& resta);
+  bool guarda_zip(const Byte& b, int profondo, std::size_t& resta);
   std::array<Byte, DISCHI> dischi_;
   std::map<std::string, Byte> midi_;
   int estranei_ = 0, nuovi_ = 0, saltati_ = 0;
@@ -42,7 +47,7 @@ class Originali {
 
 // Rifà i due file in «dove». Senza i MIDI la versione DOS delle musiche manca e resta quella Amiga
 void ricostruisci(const std::string& ricetta, const Originali& o, const std::filesystem::path& dove);
-std::string impronta_ricetta(const std::string& ricetta);                      // cambia con ogni versione: chi ha risorse vecchie le rifà
-std::string impronta_file(const std::filesystem::path& p);                     // vuota se il file non c'è
+std::string impronta_ricetta(const std::string& ricetta);   // cambia con ogni versione: chi ha risorse vecchie le rifà
+std::string impronta_file(const std::filesystem::path& p);  // vuota se il file non c'è
 
 }  // namespace grafica

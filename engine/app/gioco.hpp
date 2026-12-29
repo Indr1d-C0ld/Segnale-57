@@ -38,17 +38,21 @@ class Gioco {
   ~Gioco();
   void nuova(std::uint32_t seme);
   void premi(Tasto k);
-  void tieni(Tasto k, bool giu);                                 // frecce tenute premute, per guidare nel formicaio
-  void rilascia();                                               // il tasto del mouse si alza
-  int giri_motore() const;                                       // la nota del motore in hertz, 0 = silenzio
-  const char* ambiente() const;                                  // il rumore di fondo che gira in continuo, o nullptr
-  void perdi_fuoco();                                            // la finestra non è più in primo piano
+  void tieni(Tasto k, bool giu);  // frecce tenute premute, per guidare nel formicaio
+  void rilascia();                // il tasto del mouse si alza
+  int giri_motore() const;        // la nota del motore in hertz, 0 = silenzio
+  const char* ambiente() const;   // il rumore di fondo che gira in continuo, o nullptr
+  void perdi_fuoco();             // la finestra non è più in primo piano
   void muovi(int x, int y);
   void clic(int x, int y);
-  void passo() { battuta(); avanza(); }                         // 25 volte al secondo, alla velocità normale
-  void battuta();                                                // il tempo di chi gioca: musica, avvisi, annali. Sempre 25 volte al secondo
-  void avanza();                                                 // il tempo della storia: 25 volte al secondo per la velocità di gioco
-  void disegna(grafica::Tela& t, grafica::Tavolozza& p, float frazione = 1);   // frazione: quanto manca al prossimo passo, 0..1
+  // 25 volte al secondo, alla velocità normale
+  void passo() {
+    battuta();
+    avanza();
+  }
+  void battuta();  // il tempo di chi gioca: musica, avvisi, annali. Sempre 25 volte al secondo
+  void avanza();   // il tempo della storia: 25 volte al secondo per la velocità di gioco
+  void disegna(grafica::Tela& t, grafica::Tavolozza& p, float frazione = 1);  // frazione: quanto manca al prossimo passo, 0..1
   bool finito() const { return finito_; }
   std::vector<std::string> prendi_suoni() { return std::exchange(suoni_, {}); }
   const nucleo::Campagna& campagna() const { return c_; }
@@ -57,12 +61,12 @@ class Gioco {
   const nucleo::Sfida* sfida() const { return sfida_ ? &*sfida_ : nullptr; }
   const nucleo::Lame* duello() const { return duello_ ? &*duello_ : nullptr; }
   const nucleo::Incendio* incendio() const { return fuoco_ ? &*fuoco_ : nullptr; }
-  bool da_bob() const { return duello_ && !libera_ && rivale_ == 2; }                                  // il coltello, ma alla sede di Nettuno
+  bool da_bob() const { return duello_ && !libera_ && rivale_ == 2; }  // il coltello, ma alla sede di Nettuno
   bool in_nettuno() const { return foglietto_ >= 0; }
   bool in_pausa() const { return pausa_; }
   int pagina_nettuno() const { return seguito_nettuno_ * 10 + c_.stato().giorno * 100 + foglietto_; }
   int capitolo() const { return capitolo_; }
-  int sala() const { return sala_; }                             // la stanza del paese che brucia, -1 altrimenti
+  int sala() const { return sala_; }  // la stanza del paese che brucia, -1 altrimenti
   const nucleo::Volo* volo() const { return volo_ ? &*volo_ : nullptr; }
   int tappa() const { return tappa_; }
   bool alla_cloche() const { return cloche_; }
@@ -74,9 +78,16 @@ class Gioco {
   int rientro() const { return rientro_; }
   std::size_t album() const { return album_.size(); }
   bool in_libera() const { return libera_; }
-  void carta_valle() { if (c_.in_valle() && !mira_) apri_valle(); }      // come il pulsante M sopra il pannello
+  void carta_valle() {
+    if (c_.in_valle() && !mira_) apri_valle();
+  }  // come il pulsante M sopra il pannello
   void apri_abitante(int i) { apri_paese(Scheda::gente, i); }
-  bool apri_rogo() { const auto v = c_.gesti(); if (std::find(v.begin(), v.end(), nucleo::ROGO_SPENTO) == v.end()) return false; entra_sala(); return true; }
+  bool apri_rogo() {
+    const auto v = c_.gesti();
+    if (std::find(v.begin(), v.end(), nucleo::ROGO_SPENTO) == v.end()) return false;
+    entra_sala();
+    return true;
+  }
   bool in_mira() const { return mira_; }
   bool in_visita() const { return c_.stato().visita.has_value(); }
   bool in_notte() const { return c_.stato().notte.has_value(); }
@@ -85,22 +96,25 @@ class Gioco {
   bool in_viaggio() const { return !tragitto_.via.empty(); }
   const grafica::Archivio& archivio() const { return a_; }
   // regola.cpp: impostazioni e mod
-  void tasto_fisico(const std::string& nome, bool pad, bool giu);                                      // il tasto vero, col nome di SDL
+  void tasto_fisico(const std::string& nome, bool pad, bool giu);  // il tasto vero, col nome di SDL
   int opzione(Impostazioni::V v) const;
   void opzione(Impostazioni::V v, int n);
   const Impostazioni& impostazioni() const { return imp_; }
-  void quadri(int al_secondo) { quadri_ = al_secondo; }          // per il contatore in un angolo
+  void quadri(int al_secondo) { quadri_ = al_secondo; }  // per il contatore in un angolo
   bool riprendi_automatico();
   bool in_minigioco() const;
-  int aperte() const;                                            // quante schermate insieme: più di una è uno sbaglio
+  int aperte() const;  // quante schermate insieme: più di una è uno sbaglio
   void apri_impostazioni(int pagina = 0);
   void apri_mod();
   void apri_studio(int genere);
   bool sfogliando() const { return foglio_ != Foglio::nessuno; }
-  void lasciato_cadere(const std::string& percorso);             // un file trascinato sulla finestra: una mod da installare
-  std::string prendi_cartella() { return std::exchange(da_aprire_, {}); }                              // da mostrare nel gestore di file
+  void lasciato_cadere(const std::string& percorso);                       // un file trascinato sulla finestra: una mod da installare
+  std::string prendi_cartella() { return std::exchange(da_aprire_, {}); }  // da mostrare nel gestore di file
   // Accendere una mod ricostruisce il gioco: chi ha la finestra ne fa uno nuovo e gli passa l'eredità di questo
-  struct Eredita { std::string regole, mod, dopo; Mod::Due avviso; };
+  struct Eredita {
+    std::string regole, mod, dopo;
+    Mod::Due avviso;
+  };
   bool rinasce() const { return rinasce_; }
   Eredita lascia();
   void eredita(const Eredita& e);
@@ -109,33 +123,45 @@ class Gioco {
   // pagine.cpp: musica, annali, obiettivi
   enum Volume { generale, musica_v, effetti, motore, ambiente_v, VOLUMI };
   Musica& musica() { return musica_; }
-  float guadagno(Volume v) const;                                // 0 muto, 1 come l'originale; la musica si abbassa in pausa
+  float guadagno(Volume v) const;  // 0 muto, 1 come l'originale; la musica si abbassa in pausa
   void segna_tasto(bool mouse) { ++(mouse ? annali_.clic : annali_.tasti); }
-  void congeda();                                                // si chiude: partita e annali vanno su disco
-  bool salvagente() noexcept;                                    // il gioco sta cadendo: mette in salvo quello che può. Vero se ha salvato la partita
+  void congeda();              // si chiude: partita e annali vanno su disco
+  bool salvagente() noexcept;  // il gioco sta cadendo: mette in salvo quello che può. Vero se ha salvato la partita
   const Annali& annali() const { return annali_; }
   const Medaglie& medaglie() const { return medaglie_; }
-  void vetrina(bool si) { vetrina_ = si; }                       // per le immagini del README: mostra ottenuto quello che non lo è
+  void vetrina(bool si) { vetrina_ = si; }  // per le immagini del README: mostra ottenuto quello che non lo è
   void annuncia(std::size_t i) { annunci_.push_back(i); }
-  const std::string& avviso() const { return avviso_; }          // l'ultima cosa detta a chi gioca
+  const std::string& avviso() const { return avviso_; }  // l'ultima cosa detta a chi gioca
   bool scegli(int id);
-  bool apri(int id);                                             // la voce di quella scelta, come se la si cliccasse
+  bool apri(int id);  // la voce di quella scelta, come se la si cliccasse
   bool salva() { return salva_in(file_); }
   bool carica() { return carica_da(file_); }
 
  private:
-  enum class Vista { scena, mappa, taccuino, aiuto, menu, prove, radio, elmer, registro, paese, notti, musica, annali, medaglie, conferma, prima };
-  enum class Scheda { gente, legami, nastri, voci, roghi, prove, ombre, giornale, lasciti };         // le pagine del paese
-  enum class Pagina { posto, officina, colonia };                // il pannello accanto alla carta
-  struct Voce { std::string nome, nota; std::function<void()> fai; grafica::Colore tinta; };
-  struct Zona { int x, y, w, h; std::function<void()> fai; int voce; };
+  // clang-format off
+  enum class Vista {
+    scena, mappa, taccuino, aiuto, menu, prove, radio, elmer, registro, paese, notti, musica, annali, medaglie, conferma, prima
+  };
+  // clang-format on
+  enum class Scheda { gente, legami, nastri, voci, roghi, prove, ombre, giornale, lasciti };  // le pagine del paese
+  enum class Pagina { posto, officina, colonia };                                             // il pannello accanto alla carta
+  struct Voce {
+    std::string nome, nota;
+    std::function<void()> fai;
+    grafica::Colore tinta;
+  };
+  struct Zona {
+    int x, y, w, h;
+    std::function<void()> fai;
+    int voce;
+  };
 
   const char* T(const char* it, const char* en) const { return t_.italiano ? it : en; }
   const std::string& x(const std::string& k) const { return t_(k); }
   std::string luogo(int i) const { return x("luogo." + std::to_string(i)); }
   std::string area(int i) const { return x("area." + std::to_string(i)); }
   std::string candidato(int atto, int i) const;
-  std::string riga(const nucleo::Evento& e) const;               // un evento raccontato
+  std::string riga(const nucleo::Evento& e) const;  // un evento raccontato
   std::string richiesta() const;
   int luogo_corrente() const;
   Quadro quadro() const;
@@ -150,7 +176,7 @@ class Gioco {
   void vista_taccuino(grafica::Tela& t);
   void vista_aiuto(grafica::Tela& t);
   bool nei_menu() const { return vista_ == Vista::menu || vista_ == Vista::prove || vista_ == Vista::conferma || vista_ == Vista::prima; }
-  void chiedi_nuova(std::uint32_t seme);                         // una pellicola nuova: se ce n'è una avviata, prima si chiede
+  void chiedi_nuova(std::uint32_t seme);  // una pellicola nuova: se ce n'è una avviata, prima si chiede
   void vista_menu(grafica::Tela& t);
   void vista_fine(grafica::Tela& t);
   void titolo(grafica::Tela& t, const std::string& s);
@@ -170,10 +196,10 @@ class Gioco {
   void disegna_nido(grafica::Tela& t, grafica::Tavolozza& p, float frazione);
 
   // schermate.cpp: i minigiochi in fila, ognuno dietro la stessa interfaccia
-  class Ospedale;                                                // reparto.hpp
-  struct Adattatori;                                             // quelli che stanno ancora qui dentro
+  class Ospedale;     // reparto.hpp
+  struct Adattatori;  // quelli che stanno ancora qui dentro
   void monta_schermate();
-  Schermata* davanti() const;                                    // la prima aperta, o niente
+  Schermata* davanti() const;  // la prima aperta, o niente
   std::vector<std::unique_ptr<Schermata>> schermate_;
   Ospedale* ospedale_ = nullptr;
 
@@ -200,8 +226,13 @@ class Gioco {
   void disegna_duello(grafica::Tela& t, grafica::Tavolozza& p);
 
   // nettuno.cpp
-  enum class Volto_ { jackie, tunica, giacca, sceriffo };        // Billy Bob ha due abiti: quello delle cerimonie e quello di tutti i giorni
-  struct Foglietto { Volto_ chi; int dove; bool doc; std::string testo; };
+  enum class Volto_ { jackie, tunica, giacca, sceriffo };  // Billy Bob ha due abiti: quello delle cerimonie e quello di tutti i giorni
+  struct Foglietto {
+    Volto_ chi;
+    int dove;
+    bool doc;
+    std::string testo;
+  };
   std::vector<Foglietto> copione() const;
   void entra_nettuno(int seguito = 0);
   void lascia_nettuno();
@@ -211,16 +242,20 @@ class Gioco {
   void disegna_nettuno(grafica::Tela& t);
   std::string riga_nettuno(int id, int nota) const;
   Voce voce_nettuno();
-  int posto_nettuno() const;                                     // dove porta oggi, 0 se non c'è niente da fare
+  int posto_nettuno() const;  // dove porta oggi, 0 se non c'è niente da fare
 
   // fuoco.cpp
   void entra_incendio(bool libero, int allarme = 0);
   void accendi(std::uint32_t seme, int focolai, int pianta = 0, bool isolata = false);
-  void entra_sala();                                             // un incendio di quartiere, dal centralino
-  std::uint32_t seme_sala(const nucleo::Rogo& a) const { return (c_.stato().seme + 37u * static_cast<std::uint32_t>(a.giorno) + static_cast<std::uint32_t>(nucleo::sale()[static_cast<std::size_t>(a.sala)].luogo)) % 1000000u; }
+  void entra_sala();  // un incendio di quartiere, dal centralino
+  std::uint32_t seme_sala(const nucleo::Rogo& a) const {
+    return (c_.stato().seme + 37u * static_cast<std::uint32_t>(a.giorno) +
+            static_cast<std::uint32_t>(nucleo::sale()[static_cast<std::size_t>(a.sala)].luogo)) %
+           1000000u;
+  }
   int fondo_pianta(int pianta) const { return pianta ? a_.luogo(nucleo::sale()[static_cast<std::size_t>(pianta) - 1].luogo).fondo : 28; }
   const char* cosa_brucia(int zona) const;
-  void lascia_incendio(int esito);                               // 0: come se niente fosse
+  void lascia_incendio(int esito);  // 0: come se niente fosse
   void ordina_fuoco(int tipo, int a = 0, int b = 0);
   void salta_filmato();
   void passo_incendio();
@@ -233,8 +268,8 @@ class Gioco {
   // volo.cpp
   void entra_volo(bool libero);
   void decolla(std::uint32_t seme, int atto);
-  void lascia_volo(int esito);                                   // 0: come se niente fosse
-  std::vector<std::string> previsioni() const;                   // i prossimi attacchi, dalle foto
+  void lascia_volo(int esito);                  // 0: come se niente fosse
+  std::vector<std::string> previsioni() const;  // i prossimi attacchi, dalle foto
   void leggi_album();
   void scrivi_album() const;
   std::string nome_foto(int id) const;
@@ -255,13 +290,15 @@ class Gioco {
   void disegna_volo(grafica::Tela& t, grafica::Tavolozza& p, float frazione);
 
   // convoglio.cpp
-  struct Ruolino { int battaglie = 0, uccise = 0, morsi = 0, perduti = 0, intatti = 0; };
-  std::string nome_carro(int i, int prima = 0) const;             // prima: 1 per il nome che aveva quando è andato perduto
+  struct Ruolino {
+    int battaglie = 0, uccise = 0, morsi = 0, perduti = 0, intatti = 0;
+  };
+  std::string nome_carro(int i, int prima = 0) const;  // prima: 1 per il nome che aveva quando è andato perduto
   nucleo::Fronte battaglia() const;
   void entra_fronte(bool libero);
   void prepara_fronte();
   void schiera(bool a_tempo);
-  void lascia_fronte(int esito);                                 // 0: come se niente fosse
+  void lascia_fronte(int esito);  // 0: come se niente fosse
   void segna_ruolino();
   void leggi_ruolino();
   void ordina_fronte(int o);
@@ -274,16 +311,18 @@ class Gioco {
   void disegna_fronte(grafica::Tela& t, grafica::Tavolozza& p);
 
   // ritorno.cpp
-  struct Firma { int uscite = 0, salvi = 0, illesi = 0, record = 0, razzi = 0, ferite = 0; };
+  struct Firma {
+    int uscite = 0, salvi = 0, illesi = 0, record = 0, razzi = 0, ferite = 0;
+  };
   nucleo::Soccorso chiamata() const;
   void entra_ritorno(bool libero);
   void prepara_ritorno();
   void parti_ritorno(bool a_tempo);
-  void lascia_ritorno(int esito);                                // 0: come se niente fosse
+  void lascia_ritorno(int esito);  // 0: come se niente fosse
   void segna_firme();
   void leggi_firme();
   bool ordina_ritorno(int o);
-  int verso_ritorno() const;                                     // il passo verso il posto cliccato, -1 se non conviene
+  int verso_ritorno() const;  // il passo verso il posto cliccato, -1 se non conviene
   void passo_ritorno();
   std::vector<Voce> voci_ritorno();
   void premi_ritorno(Tasto k);
@@ -293,12 +332,18 @@ class Gioco {
   void disegna_ritorno(grafica::Tela& t, grafica::Tavolozza& p, float frazione);
 
   // giro.cpp: la valle libera
-  struct Passaporto { std::array<int, nucleo::LUOGHI> visti{}, lavori{}, storie{}; };                  // per luogo, e per emergenza
-  struct Tragitto { std::vector<Carta::Punto> via; int parte = 0, arriva = 0, passo = 0, dura = 0, frase = 0; };
+  // per luogo, e per emergenza
+  struct Passaporto {
+    std::array<int, nucleo::LUOGHI> visti{}, lavori{}, storie{};
+  };
+  struct Tragitto {
+    std::vector<Carta::Punto> via;
+    int parte = 0, arriva = 0, passo = 0, dura = 0, frase = 0;
+  };
   void leggi_passaporto();
   void scrivi_passaporto() const;
   bool muovi_valle(int id);
-  void guarda(int luogo);                                        // apre la carta su quel luogo
+  void guarda(int luogo);  // apre la carta su quel luogo
   void apri_valle();
   void apri_radio();
   void sposta_meta(Tasto k);
@@ -313,7 +358,7 @@ class Gioco {
   void mouse_valle();
   int sotto_il_mouse() const;
   void passo_valle();
-  int minuto_mostrato() const;                                   // durante un viaggio l'orologio corre
+  int minuto_mostrato() const;  // durante un viaggio l'orologio corre
   int diretti_minuti();
   std::string esito_chiamata(std::size_t i) const;
   std::string dove_si_trova(int chi) const;
@@ -331,14 +376,14 @@ class Gioco {
   void sfoglia(bool avanti);
 
   void apri_paese(Scheda s, int chi = -1);
-  bool muovi_paese(int id);                                      // legami, nastri e gente: si resta sulla pagina
+  bool muovi_paese(int id);  // legami, nastri e gente: si resta sulla pagina
   std::string gente(int i, int k = -1) const { return x("gente." + std::to_string(i) + (k < 0 ? ".nome" : "." + std::to_string(k))); }
   std::string ricordo(int chi, const nucleo::Memoria& m) const;
   std::string racconta(const nucleo::Nota& q) const;
   std::string riga_paese(const nucleo::Evento& e) const;
   std::string intento(int chi) const;
   std::string stato_riserva(int chi) const;
-  std::string legame_nastri(int i) const;                        // come il materiale di un nastro chiarisce il successivo
+  std::string legame_nastri(int i) const;  // come il materiale di un nastro chiarisce il successivo
   std::vector<int> presenti(int luogo) const;
   std::vector<Voce> voci_paese();
   Voce voce_paese(int id);
@@ -348,8 +393,11 @@ class Gioco {
   void pagina_gente(grafica::Tela& t);
   void faccia_vita(grafica::Tela& t, int AX, int y, int AW, int fondo);
   // voci.cpp
-  struct Ramo { int chi, livello; bool ignota; };
-  std::vector<Scheda> schede() const;                            // le pagine che questa partita ha
+  struct Ramo {
+    int chi, livello;
+    bool ignota;
+  };
+  std::vector<Scheda> schede() const;  // le pagine che questa partita ha
   std::string diceria(const nucleo::Notizia& f, int modo) const;
   std::string battuta(int chi) const;
   void faccia_pista(grafica::Tela& t, int AX, int y, int AW, int fondo);
@@ -368,9 +416,9 @@ class Gioco {
   std::vector<Voce> voci_casa();
   void premi_casa(Tasto k);
   void disegna_casa(grafica::Tela& t, grafica::Tavolozza& p);
-  std::string documento(int chi, int k) const;                   // 0 il diario, 1 la fotografia, 2 la lettera
-  int incorniciato(int chi) const;                               // di chi è il ritratto alla parete
-  std::vector<int> archivio_prove() const;                       // chi ha un fascicolo, dal più recente
+  std::string documento(int chi, int k) const;  // 0 il diario, 1 la fotografia, 2 la lettera
+  int incorniciato(int chi) const;              // di chi è il ritratto alla parete
+  std::vector<int> archivio_prove() const;      // chi ha un fascicolo, dal più recente
   Voce voce_carte(int id);
   void voci_carte(std::vector<Voce>& v);
   void pagina_prove(grafica::Tela& t, grafica::Tavolozza& p);
@@ -378,7 +426,7 @@ class Gioco {
   void pagina_ombre(grafica::Tela& t);
   void accorda_voci();
   void aiuto_paese(grafica::Tela& t);
-  Interno::Tracce tracce(int chi) const;                         // che cosa è cambiato in casa sua
+  Interno::Tracce tracce(int chi) const;  // che cosa è cambiato in casa sua
   // notturno.cpp
   Voce voce_lascito(int id);
   void voci_lasciti(std::vector<Voce>& v);
@@ -386,13 +434,13 @@ class Gioco {
   std::string epilogo(int chi) const;
   std::string nome_cielo(nucleo::Cielo k) const;
   void icona_cielo(grafica::Tela& t, int px, int py, nucleo::Cielo k) const;
-  std::vector<int> cambi_programma() const;                      // chi oggi parte dopo, o non parte
+  std::vector<int> cambi_programma() const;  // chi oggi parte dopo, o non parte
   void bollettino(grafica::Tela& t);
   Voce voce_tempo();
   std::string ritrovo(int chi) const;
   Voce voce_esci();
   std::string nome_finestra(int k) const;
-  std::string confidenza(const nucleo::Convegno& p) const;       // quello che si sente dalla finestra
+  std::string confidenza(const nucleo::Convegno& p) const;  // quello che si sente dalla finestra
   std::string riga_notte(const nucleo::Notte& q, const nucleo::Riga& r) const;
   std::vector<nucleo::Passo> ordine_notte() const;
   std::vector<Voce> voci_notte();
@@ -404,7 +452,12 @@ class Gioco {
   void vista_notti(grafica::Tela& t);
   void aiuto_notte(grafica::Tela& t);
   // pagine.cpp
-  struct Ascolto { std::array<int, VOLUMI> volumi{8, 8, 8, 8, 8}; int versione = Musica::amiga, modo = 0; bool operator==(const Ascolto&) const = default; };      // modo: 0 sempre, 1 con pause, 2 solo nelle scene chiave
+  // modo: 0 sempre, 1 con pause, 2 solo nelle scene chiave
+  struct Ascolto {
+    std::array<int, VOLUMI> volumi{8, 8, 8, 8, 8};
+    int versione = Musica::amiga, modo = 0;
+    bool operator==(const Ascolto&) const = default;
+  };
   int brano_adatto(bool& chiave) const;
   void passo_musica();
   void leggi_permanenti(const std::string& guida);
@@ -412,7 +465,7 @@ class Gioco {
   void scrivi_annali() const;
   Annali::Conto raccolte() const;
   std::optional<Schermata::InCorso> prova_in_corso() const;
-  void sorveglia();                                              // nota gli esiti dei minigiochi e gli obiettivi raggiunti
+  void sorveglia();  // nota gli esiti dei minigiochi e gli obiettivi raggiunti
   void archivia();
   void apri_pagina(Vista v);
   void regola(int quale, int d);
@@ -431,36 +484,49 @@ class Gioco {
   void premi_medaglie(Tasto k);
   void vista_medaglie(grafica::Tela& t, grafica::Tavolozza& p);
   void annuncio(grafica::Tela& t, const grafica::Tavolozza& p);
-  struct Articolo { int chi; nucleo::Memoria cosa; std::vector<std::uint8_t> foto; };
+  struct Articolo {
+    int chi;
+    nucleo::Memoria cosa;
+    std::vector<std::uint8_t> foto;
+  };
   void impagina(int giorno);
-  int ultimo_numero() const;                                     // il giorno dell'ultimo giornale uscito, -1 se nessuno
+  int ultimo_numero() const;  // il giorno dell'ultimo giornale uscito, -1 se nessuno
   void aiuto_valle(grafica::Tela& t);
   // regola.cpp
-  enum class Foglio { nessuno, regole, mod, studio };            // sopra tutto il resto, che intanto sta fermo
-  struct Riga_ { enum Che { voce, tasto, pagina, tutto } che; int i; };
+  enum class Foglio { nessuno, regole, mod, studio };  // sopra tutto il resto, che intanto sta fermo
+  struct Riga_ {
+    enum Che { voce, tasto, pagina, tutto } che;
+    int i;
+  };
   // salvataggi.cpp
-  struct Prima { int posto; std::uint32_t seme; int giorno, scelte; };                               // una partita lasciata per un'altra
+  // una partita lasciata per un'altra
+  struct Prima {
+    int posto;
+    std::uint32_t seme;
+    int giorno, scelte;
+  };
   static constexpr int PRIMA = 3;
   bool salva_in(const std::string& file) const;
   bool carica_da(const std::string& file);
   void salva_da_solo();
   bool salva_auto();
-  bool avviata() const;                                          // c'è una partita che dispiacerebbe perdere
+  bool avviata() const;  // c'è una partita che dispiacerebbe perdere
   bool accantona();
   bool fai_posto(const std::string& file);
   std::string posto_prima(int k) const;
   const std::vector<Prima>& di_prima();
   void riprendi_prima(int k);
   void ricomincia(std::uint32_t seme);
-  // Un file che dura fra una partita e l'altra. `leggi` dice se l'ha capito: se no il file si mette da parte e si prova l'ultima copia buona
+  // Un file che dura fra una partita e l'altra. `leggi` dice se l'ha capito: se no il file si mette da parte e si prova l'ultima copia
+  // buona
   void leggi_resto(const std::string& file, std::array<const char*, 2> cosa, const std::function<bool(const std::string&)>& leggi);
   void scrivi_resto(const std::string& file, const std::string& testo) const;
   void scrivi_impostazioni() const;
   void avvisa_rovinati();
-  bool a_orologio() const;                                       // si gioca contro il tempo vero
+  bool a_orologio() const;  // si gioca contro il tempo vero
   std::vector<Riga_> linee() const;
   void chiudi_foglio();
-  void riporta(int pagina);                                      // com'era all'inizio; -1 tutto
+  void riporta(int pagina);  // com'era all'inizio; -1 tutto
   void cambia_linea(int verso);
   void esegui_linea();
   void ascolta(const std::string& nome, bool pad);
@@ -468,32 +534,43 @@ class Gioco {
   void premi_regole(Tasto k);
   void premi_mod(Tasto k);
   void premi_studio(Tasto k);
-  void mossa_mod(int quale);                                     // i pulsanti in basso
+  void mossa_mod(int quale);  // i pulsanti in basso
   void copia_studio();
   void rinasci(Mod::Due avviso, std::string mod);
   int altezza_elenco() const { return 16; }
-  std::string mia_mod() const;                                   // dove si copia: quella scelta, se è propria
+  std::string mia_mod() const;  // dove si copia: quella scelta, se è propria
   void vista_regole(grafica::Tela& t);
   void vista_mod(grafica::Tela& t);
   void vista_studio(grafica::Tela& t, grafica::Tavolozza& p);
   void anteprima_studio(grafica::Tela& t, grafica::Tavolozza& p, const std::string& nome, int x, int y, int w);
   void aggiorna_sigle();
 
-  struct Segno { int luogo; std::string nome; grafica::Colore tinta; std::vector<int> scelte; };
+  struct Segno {
+    int luogo;
+    std::string nome;
+    grafica::Colore tinta;
+    std::vector<int> scelte;
+  };
   std::vector<Segno> segni() const;
-  int durata_avviso(int passi) const { return passi * std::array{2, 3, 6, 12}[static_cast<std::size_t>(imp_.di(Impostazioni::avvisi) - 1)] / 3; }
-  void avvisa(std::string s) { avviso_ = std::move(s); avviso_t_ = durata_avviso(75); }
+  int durata_avviso(int passi) const {
+    return passi * std::array{2, 3, 6, 12}[static_cast<std::size_t>(imp_.di(Impostazioni::avvisi) - 1)] / 3;
+  }
+  void avvisa(std::string s) {
+    avviso_ = std::move(s);
+    avviso_t_ = durata_avviso(75);
+  }
 
-  Catalogo mod_;                                                 // prima di tutto il resto: gli archivi li dà lui
-  std::string base_, file_;                                      // il salvataggio, e quello di queste regole: con orari di una mod si gioca a parte
-  std::set<std::string> intoccabili_;                            // file che non si leggono e non si possono spostare: non ci si scrive sopra
-  std::vector<std::pair<std::array<const char*, 2>, bool>> rovinati_;                                // che cosa non si leggeva, e se l'ultima copia era buona
-  mutable bool non_scrive_ = false;                              // l'ultima scrittura non è riuscita
-  bool detto_disco_ = false;                                     // e lo si è già detto
-  bool auto_mio_ = false;                                        // il salvataggio automatico su disco è di questa partita
-  bool insieme_ = false;                                         // si cambiano tante impostazioni: il file si scrive alla fine
-  std::vector<Prima> prima_; bool prima_letta_ = false;
-  std::uint32_t seme_nuovo_ = 0;                                 // la pellicola che aspetta conferma
+  Catalogo mod_;                       // prima di tutto il resto: gli archivi li dà lui
+  std::string base_, file_;            // il salvataggio, e quello di queste regole: con orari di una mod si gioca a parte
+  std::set<std::string> intoccabili_;  // file che non si leggono e non si possono spostare: non ci si scrive sopra
+  std::vector<std::pair<std::array<const char*, 2>, bool>> rovinati_;  // che cosa non si leggeva, e se l'ultima copia era buona
+  mutable bool non_scrive_ = false;                                    // l'ultima scrittura non è riuscita
+  bool detto_disco_ = false;                                           // e lo si è già detto
+  bool auto_mio_ = false;                                              // il salvataggio automatico su disco è di questa partita
+  bool insieme_ = false;                                               // si cambiano tante impostazioni: il file si scrive alla fine
+  std::vector<Prima> prima_;
+  bool prima_letta_ = false;
+  std::uint32_t seme_nuovo_ = 0;  // la pellicola che aspetta conferma
   grafica::Archivio a_;
   grafica::Testi t_;
   grafica::Carattere piccolo_, medio_, grande_;
@@ -512,7 +589,7 @@ class Gioco {
   Medaglie medaglie_;
   Annali annali_;
   Ascolto ascolto_;
-  int disco_ = -1;                                               // il brano messo dal giradischi, -1 sceglie la scena
+  int disco_ = -1;  // il brano messo dal giradischi, -1 sceglie la scena
   int voluto_ = -2, voluto_t_ = 0, silenzio_ = 0;
   Vista da_pagina_ = Vista::menu;
   int linguetta_ = 0, scorri_ = 0, secondi_t_ = 0, categoria_ = 0, medaglia_ = 0;
@@ -520,98 +597,100 @@ class Gioco {
   std::vector<std::size_t> annunci_;
   int annuncio_t_ = 0, controllo_t_ = 0;
   std::string controllato_;
-  const void* provato_gioco_ = nullptr;                          // il minigioco di cui si è già scritto l'esito
+  const void* provato_gioco_ = nullptr;  // il minigioco di cui si è già scritto l'esito
   std::vector<Annali::Giornata> giornate_;
-  std::uint32_t giornate_di_ = 0; std::size_t giornate_n_ = ~std::size_t{0};
+  std::uint32_t giornate_di_ = 0;
+  std::size_t giornate_n_ = ~std::size_t{0};
   nucleo::Campagna c_;
-  std::optional<nucleo::Discesa> nido_;                          // la spedizione in corso
-  std::optional<nucleo::Sfida> sfida_;                           // la corsa contro Ice
-  int foglietto_ = -1, seguito_nettuno_ = 0;                     // la pagina aperta di Neptune, e la decisione di cui racconta il seguito
-  std::optional<nucleo::Lame> duello_;                           // il duello al coltello
-  std::optional<Azione> azione_;                                 // lo scambio che si sta vedendo
+  std::optional<nucleo::Discesa> nido_;       // la spedizione in corso
+  std::optional<nucleo::Sfida> sfida_;        // la corsa contro Ice
+  int foglietto_ = -1, seguito_nettuno_ = 0;  // la pagina aperta di Neptune, e la decisione di cui racconta il seguito
+  std::optional<nucleo::Lame> duello_;        // il duello al coltello
+  std::optional<Azione> azione_;              // lo scambio che si sta vedendo
   std::optional<nucleo::Scambio> ultimo_;
-  int rivale_ = 3, ritmo_ = -1, resta_ = 0, fine_ = 0;           // ritmo: -1 da scegliere, 0 a turni, 1 a tempo, 2 a occhio
-  std::optional<nucleo::Incendio> fuoco_;                        // l'incendio in casa
-  int capitolo_ = -1;                                            // -1 niente, 0 Biff con la pietra, 1 il filmato, 2 si combatte
-  int film_q_ = 0, film_t_ = 0, allarme_ = 0, burst_ = 0, scosse_viste_ = 0;   // burst: passi che mancano alla fine del turno
-  int sala_ = -1;                                                // quale stanza del paese, -1 se è casa del Doc o la serie libera
+  int rivale_ = 3, ritmo_ = -1, resta_ = 0, fine_ = 0;  // ritmo: -1 da scegliere, 0 a turni, 1 a tempo, 2 a occhio
+  std::optional<nucleo::Incendio> fuoco_;               // l'incendio in casa
+  int capitolo_ = -1;                                   // -1 niente, 0 Biff con la pietra, 1 il filmato, 2 si combatte
+  int film_q_ = 0, film_t_ = 0, allarme_ = 0, burst_ = 0, scosse_viste_ = 0;  // burst: passi che mancano alla fine del turno
+  int sala_ = -1;  // quale stanza del paese, -1 se è casa del Doc o la serie libera
   bool quaderno_ = false, tempo_reale_ = false, mira_libera_ = false, iniziato_ = false;
-  int gx_ = 160, gy_ = 180, gvx_ = 0, gvy_ = 0, mira_x_ = 0, mira_y_ = 0;      // la mano, in pixel originali, e l'ultimo posto del mouse
-  std::optional<nucleo::Volo> volo_;                             // la ricognizione, o il volo libero
-  int tappa_ = -1;                                               // -1 niente, 0 Louie, 1 in volo, 2 si atterra, 3 il rapporto
-  Valle::Vista aereo_, aereo_prima_;                             // adesso e un passo fa: in mezzo si interpola
-  bool cloche_ = false, segue_ = false, rotta_ = false, album_aperto_ = false;       // segue: il mouse tenuto guida l'aereo
-  int quota_ = 1, ora_volo_ = 1, vento_ = 0, coda_ = -1, tempo_volo_ = 0;            // coda: il prossimo settore, chiesto prima di arrivare
+  int gx_ = 160, gy_ = 180, gvx_ = 0, gvy_ = 0, mira_x_ = 0, mira_y_ = 0;  // la mano, in pixel originali, e l'ultimo posto del mouse
+  std::optional<nucleo::Volo> volo_;                                       // la ricognizione, o il volo libero
+  int tappa_ = -1;                                                         // -1 niente, 0 Louie, 1 in volo, 2 si atterra, 3 il rapporto
+  Valle::Vista aereo_, aereo_prima_;                                       // adesso e un passo fa: in mezzo si interpola
+  bool cloche_ = false, segue_ = false, rotta_ = false, album_aperto_ = false;  // segue: il mouse tenuto guida l'aereo
+  int quota_ = 1, ora_volo_ = 1, vento_ = 0, coda_ = -1, tempo_volo_ = 0;       // coda: il prossimo settore, chiesto prima di arrivare
   float velocita_ = 5;
-  std::vector<grafica::Colore> polaroid_;                        // l'ultima fotografia
+  std::vector<grafica::Colore> polaroid_;  // l'ultima fotografia
   int foto_id_ = -1, polaroid_voto_ = 0, voto_foto_ = 0, foto_t_ = 999, attesa_foto_ = -1;
-  std::map<int, int> album_;                                     // luogo -> voto migliore; resta fra una partita e l'altra
-  std::optional<nucleo::Fronte> fronte_;                         // la difesa del convoglio
-  int schiera_ = -1;                                             // -1 niente, 0 prima di partire, 1 si combatte, 2 passa il convoglio, 3 il rapporto
+  std::map<int, int> album_;              // luogo -> voto migliore; resta fra una partita e l'altra
+  std::optional<nucleo::Fronte> fronte_;  // la difesa del convoglio
+  int schiera_ = -1;                      // -1 niente, 0 prima di partire, 1 si combatte, 2 passa il convoglio, 3 il rapporto
   bool a_tempo_ = false, dal_cielo_ = false, guida_fronte_ = false;
-  int fila_ = 1, mancano_ = 0, suggerito_ = -1, provato_ = -1, al_meglio_ = 3;       // provato: l'ordine sotto il mouse
-  std::array<int, 5> scelte_fronte_{};                           // convoglio libero: zona, jet, tempesta, ora, pellicola
-  std::array<Ruolino, 9> ruolino_{};                             // tre carri per zona; resta fra una partita e l'altra
-  std::optional<nucleo::Soccorso> soccorso_;                     // il contatto da riportare a casa
-  int rientro_ = -1;                                             // -1 niente, 0 prima di partire, 1 si corre, 2 il furgone riparte, 3 il rapporto
+  int fila_ = 1, mancano_ = 0, suggerito_ = -1, provato_ = -1, al_meglio_ = 3;  // provato: l'ordine sotto il mouse
+  std::array<int, 5> scelte_fronte_{};                                          // convoglio libero: zona, jet, tempesta, ora, pellicola
+  std::array<Ruolino, 9> ruolino_{};                                            // tre carri per zona; resta fra una partita e l'altra
+  std::optional<nucleo::Soccorso> soccorso_;                                    // il contatto da riportare a casa
+  int rientro_ = -1;  // -1 niente, 0 prima di partire, 1 si corre, 2 il furgone riparte, 3 il rapporto
   bool guida_ritorno_ = false;
-  std::vector<int> via_;                                         // la via consigliata, dal prossimo passo
-  std::optional<nucleo::Posto> meta_ritorno_;                    // il posto cliccato
-  int tenuto_t_ = 0;                                             // da quanto è premuta una freccia, a passi
-  int tempo_libero_ = 0;                                         // passi mostrati, per le figure che si muovono da sole
-  int detto_t_ = 0;                                              // quanto resta la battuta di chi si è appena raggiunto
-  std::array<int, 6> scelte_ritorno_{};                          // soccorso libero: zona, contatto, formiche, ora, tempesta, pellicola
-  std::array<Firma, 5> firme_{};                                 // una per contatto; resta fra una partita e l'altra
-  std::vector<int> serie_;                                       // esiti della serie libera
-  int conto_ = -1, colpo_ = 0, sterzo_ = 0;                      // -1 prima di accettare, poi il conto alla partenza; tocco breve; mouse tenuto
+  std::vector<int> via_;                       // la via consigliata, dal prossimo passo
+  std::optional<nucleo::Posto> meta_ritorno_;  // il posto cliccato
+  int tenuto_t_ = 0;                           // da quanto è premuta una freccia, a passi
+  int tempo_libero_ = 0;                       // passi mostrati, per le figure che si muovono da sole
+  int detto_t_ = 0;                            // quanto resta la battuta di chi si è appena raggiunto
+  std::array<int, 6> scelte_ritorno_{};        // soccorso libero: zona, contatto, formiche, ora, tempesta, pellicola
+  std::array<Firma, 5> firme_{};               // una per contatto; resta fra una partita e l'altra
+  std::vector<int> serie_;                     // esiti della serie libera
+  int conto_ = -1, colpo_ = 0, sterzo_ = 0;    // -1 prima di accettare, poi il conto alla partenza; tocco breve; mouse tenuto
   bool freno_ = false;
-  bool libera_ = false;                                          // minigioco libero, fuori dalla campagna
+  bool libera_ = false;  // minigioco libero, fuori dalla campagna
   int libere_ = 0;
-  std::vector<int> tenuti_;                                      // direzioni premute, l'ultima comanda
-  Passaporto passaporto_;                                        // resta fra una partita e l'altra
-  Tragitto tragitto_;                                            // il viaggio che si sta vedendo
-  int meta_ = 24;                                                // il luogo scelto sulla carta
+  std::vector<int> tenuti_;  // direzioni premute, l'ultima comanda
+  Passaporto passaporto_;    // resta fra una partita e l'altra
+  Tragitto tragitto_;        // il viaggio che si sta vedendo
+  int meta_ = 24;            // il luogo scelto sulla carta
   Pagina pagina_ = Pagina::posto;
-  bool messaggio_ = false;                                       // sotto la carta: com'è andata, o la nota della voce
+  bool messaggio_ = false;  // sotto la carta: com'è andata, o la nota della voce
   std::string cartellino_;
-  std::vector<std::size_t> pagine_{0};                           // il diario: da quale riga comincia ogni pagina già sfogliata
-  std::size_t seguito_ = 0;                                      // e da dove riprende la prossima, 0 se è l'ultima
-  int pagina_aiuto_ = 0;                                         // 0 le regole, 1 la valle, 2 il paese, 3 la notte
+  std::vector<std::size_t> pagine_{0};  // il diario: da quale riga comincia ogni pagina già sfogliata
+  std::size_t seguito_ = 0;             // e da dove riprende la prossima, 0 se è l'ultima
+  int pagina_aiuto_ = 0;                // 0 le regole, 1 la valle, 2 il paese, 3 la notte
   int minuti_guida_ = 0;
   std::size_t minuti_fino_ = 0;
   std::uint32_t minuti_seme_ = ~0u;
   Vista vista_ = Vista::scena, da_radio_ = Vista::scena, da_registro_ = Vista::scena, da_paese_ = Vista::scena, da_notti_ = Vista::scena;
   Scheda scheda_ = Scheda::gente;
-  int mostrato_ = -1;                                            // in visita: che cosa si sta leggendo, -1 il saluto, 5 le chiacchiere
-  int fascicolo_ = 0, ombra_ = 0, lascito_ = 0;                                // chi si studia, e quale inchiesta
-  int sviluppata_ = -1, stampa_ombra_ = -1;                      // le fotografie già pronte
+  int mostrato_ = -1;                            // in visita: che cosa si sta leggendo, -1 il saluto, 5 le chiacchiere
+  int fascicolo_ = 0, ombra_ = 0, lascito_ = 0;  // chi si studia, e quale inchiesta
+  int sviluppata_ = -1, stampa_ombra_ = -1;      // le fotografie già pronte
   std::uint32_t sviluppata_seme_ = 0, stampa_seme_ = 0;
   std::vector<std::uint8_t> pellicola_;
   std::array<std::vector<std::uint8_t>, 2> facce_;
-  int notizia_ = 0, dicitore_ = 0;                               // il fatto scelto, e chi lo racconta
-  bool pista_sua_ = false;                                           // la seconda faccia della scheda
-  std::optional<nucleo::Incendio> anteprima_;                    // la stanza in fiamme dietro il centralino
-  int persona_ = 0, nastro_ = 0, numero_ = 0, stampato_ = -1, battito_ = 0;            // chi si guarda, quale nastro, quale giornale
+  int notizia_ = 0, dicitore_ = 0;                                           // il fatto scelto, e chi lo racconta
+  bool pista_sua_ = false;                                                   // la seconda faccia della scheda
+  std::optional<nucleo::Incendio> anteprima_;                                // la stanza in fiamme dietro il centralino
+  int persona_ = 0, nastro_ = 0, numero_ = 0, stampato_ = -1, battito_ = 0;  // chi si guarda, quale nastro, quale giornale
   std::uint32_t stampato_seme_ = 0;
   std::vector<Articolo> articoli_;
   std::vector<Zona> zone_;
-  int zone_di_ = 0;                                              // la schermata che le ha disegnate: in un'altra non rispondono
-  bool zone_in_pausa_ = false;                                   // idem per la finestra della pausa, che sta sopra la stessa schermata
+  int zone_di_ = 0;             // la schermata che le ha disegnate: in un'altra non rispondono
+  bool zone_in_pausa_ = false;  // idem per la finestra della pausa, che sta sopra la stessa schermata
   int schermata() const;
   std::vector<std::string> suoni_;
   std::string avviso_;
   int avviso_t_ = 0, scelta_ = 0, mx_ = 480, my_ = 270, colpi_ = 0, segnato_ = 0;
-  std::size_t visti_ = 0;                                        // eventi già raccontati prima dell'ultima scelta
+  std::size_t visti_ = 0;  // eventi già raccontati prima dell'ultima scelta
   bool mira_ = false, nascosto_ = false, finito_ = false, pausa_ = false, carta_ = false;
   int passi_meta_ = 0;
   Impostazioni imp_;
   Foglio foglio_ = Foglio::nessuno;
   int regola_pagina_ = 0, regola_voce_ = 0, regola_colonna_ = 0, mod_voce_ = 0, genere_ = 0, pezzo_ = 0, quadri_ = 0;
-  bool ascolta_ = false, dentro_ = false, sicuro_ = false, copiato_ = false, guida_mod_ = false, col_pad_ = false, lenta_ = false, rinasce_ = false;       // dentro: si scelgono i pezzi, non il genere
+  bool ascolta_ = false, dentro_ = false, sicuro_ = false, copiato_ = false, guida_mod_ = false, col_pad_ = false, lenta_ = false,
+       rinasce_ = false;  // dentro: si scelgono i pezzi, non il genere
   Mod::Due notizia_mod_;
   std::string mod_dopo_, da_aprire_, mia_;
   std::array<std::vector<std::string>, Catalogo::GENERI> pezzi_;
   std::array<std::array<std::string, 2>, Catalogo::GENERI + 1> guide_;
-  std::optional<std::pair<int, std::size_t>> salvato_;           // giorno e mosse dell'ultima volta che ci si è pensato
+  std::optional<std::pair<int, std::size_t>> salvato_;  // giorno e mosse dell'ultima volta che ci si è pensato
   std::optional<std::tuple<bool, bool, Comandi>> sigle_di_;
 };
