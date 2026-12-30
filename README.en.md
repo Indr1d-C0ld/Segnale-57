@@ -37,9 +37,9 @@ Packages are on the [releases](https://github.com/Indr1d-C0ld/Segnale-57/release
 
 | System | File | How to start |
 |---|---|---|
-| Windows 10 (1903 or later) and 11, 64-bit | `segnale57-0.99.2-windows-x86_64.zip` | extract the whole folder, open `segnale57.exe` |
-| Debian 13 and derivatives, amd64 | `segnale57_0.99.2_amd64.deb` | `sudo apt install ./segnale57_0.99.2_amd64.deb` |
-| Other recent Linux systems, x86-64 (glibc 2.38 or later) | `segnale57-0.99.2-linux-x86_64.tar.gz` | extract, run `./segnale57` |
+| Windows 10 (1903 or later) and 11, 64-bit | `segnale57-0.99.3-windows-x86_64.zip` | extract the whole folder, open `segnale57.exe` |
+| Debian 13 and derivatives, amd64 | `segnale57_0.99.3_amd64.deb` | `sudo apt install ./segnale57_0.99.3_amd64.deb` |
+| Other recent Linux systems, x86-64 (glibc 2.38 or later) | `segnale57-0.99.3-linux-x86_64.tar.gz` | extract, run `./segnale57` |
 
 `SHA256SUMS.txt` holds the checksums. The Windows program is not signed, so SmartScreen may show a warning the first time.
 
@@ -509,7 +509,7 @@ The campaign is the episode **The Fourth Reel**: three acts, five contacts with 
 |---|---|
 | [`engine/nucleo`](engine/nucleo) | Campaign rules. Deterministic: seed and choices are enough to rebuild a game |
 | [`engine/grafica`](engine/grafica) | Indexed canvas, fonts, resource archive, disk reader, interpreter for the MovE animations |
-| [`engine/app`](engine/app) | The game without SDL, the SDL3 window, test bench, screenshots. Every minigame sits behind the same interface, [`schermata.hpp`](engine/app/schermata.hpp); [`reparto.cpp`](engine/app/reparto.cpp) is the example to follow when adding one |
+| [`engine/app`](engine/app) | The game without SDL, the SDL3 window, test bench, screenshots. Every minigame is a class of its own, with its game state, controls, drawing and line in the save file, behind the same interface, [`schermata.hpp`](engine/app/schermata.hpp). Pause, menus, saving and loading are shared, in [`parentesi.hpp`](engine/app/parentesi.hpp). To add one, [`reparto.cpp`](engine/app/reparto.cpp) is the example to follow, and the new class joins the line in [`schermate.cpp`](engine/app/schermate.cpp) |
 | [`engine/strumenti`](engine/strumenti) | The recipe, the game simulator, the extractor used during development |
 | [`engine/piattaforma`](engine/piattaforma) | Icon, Debian and Windows files |
 | [`data`](data) | Achievements, help, fonts, recipe |

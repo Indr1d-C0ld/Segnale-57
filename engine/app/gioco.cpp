@@ -1,5 +1,13 @@
+#include "app/convoglio.hpp"
+#include "app/corsa.hpp"
+#include "app/duello.hpp"
+#include "app/fuoco.hpp"
 #include "app/gioco.hpp"
+#include "app/nettuno.hpp"
 #include "app/reparto.hpp"
+#include "app/ritorno.hpp"
+#include "app/sottoterra.hpp"
+#include "app/volo.hpp"
 #include "nucleo/utile.hpp"
 
 #include <algorithm>
@@ -26,13 +34,8 @@ Gioco::Gioco(const std::string& dati, const std::string& salvataggio, const std:
       medio_(mod_.carattere("t16")),
       grande_(mod_.carattere("t24")),
       scena_(a_),
-      formicaio_(a_),
-      strada_(a_),
-      arena_(a_),
       stanza_(a_),
       valle_(a_),
-      campo_(a_, valle_),
-      pista_(a_, valle_),
       mappa_(a_),
       interno_(a_),
       viale_(a_),
@@ -40,9 +43,7 @@ Gioco::Gioco(const std::string& dati, const std::string& salvataggio, const std:
       medaglie_(dati + "/obiettivi.tsv", a_, mod_.obiettivi_in_piu()),
       c_(a_.orari(), 195707) {
   monta_schermate();
-  leggi_album();
-  leggi_ruolino();
-  leggi_firme();
+  for (const auto& s : schermate_) s->ricorda();
   leggi_passaporto();
   leggi_permanenti(dati + "/guida.tsv");
   scena_.passo(quadro());
@@ -52,7 +53,7 @@ void Gioco::nuova(std::uint32_t seme) {
   archivia();
   c_ = Campagna(a_.orari(), seme % 1000000);
   for (const auto& s : schermate_) s->chiudi();
-  libera_ = pausa_ = carta_ = false;
+  libera_ = pausa_ = false;
   tenuti_.clear();
   vista_ = Vista::scena;
   mira_ = false;
@@ -167,9 +168,21 @@ std::string Gioco::richiesta() const {
   return nome_di(j) + ": " + T("«", "“") + x("chiede." + n(j) + "." + n(s.atto())) + T("» Entro le ", "” By ") + ore(d.scadenza);
 }
 
+// Che cosa si vede nelle foto: dove colpiranno nei tre giorni dopo il volo. Le promesse fatte ai contatti possono ancora cambiare i piani
+std::vector<std::string> Gioco::previsioni() const {
+  std::vector<std::string> v;
+  const int g = c_.foto();
+  if (g < 0) return v;
+  for (int k = std::max(g, c_.stato().giorno) + 1; k <= g + 3 && k < GIORNI; ++k) {
+    const Turno& q = c_.stato().giorni[u(k)];
+    v.push_back(T("giorno ", "day ") + n(k + 1) + " " + area(q.zona) + " " + (q.danno ? "−" + n(q.danno) : "0"));
+  }
+  return v;
+}
+
 int Gioco::luogo_corrente() const {
-  if (foglietto_ >= 0) return copione()[static_cast<std::size_t>(foglietto_)].dove;
-  if (da_bob()) return 27;
+  if (const auto* s = davanti(); s && vista_ == Vista::scena)  // un incendio aperto dal paese lascia dietro la sua pagina
+    if (const int l = s->dove()) return l;
   if (c_.in_valle() && vista_ == Vista::mappa) return meta_;
   if (vista_ == Vista::paese) {  // i filmati hanno i colori del loro posto abituale; gli altri si vedono dove sono
     if (scheda_ == Scheda::nastri && !c_.stato().nastri.empty()) return c_.stato().nastri[static_cast<std::size_t>(nastro_)].luogo;
@@ -179,10 +192,6 @@ int Gioco::luogo_corrente() const {
   }
   if (vista_ == Vista::radio) return 28;
   if (vista_ == Vista::elmer) return 31;
-  if (rientro_ >= 0 && !libera_ && c_.incursione()) return LUOGO_DISTRETTO[static_cast<std::size_t>(c_.incursione()->zona)];
-  if (schiera_ >= 0 && !libera_) return LUOGO_DISTRETTO[static_cast<std::size_t>(c_.stato().turno().zona)];
-  if (tappa_ >= 0 && !libera_) return 21;                                                                  // l'aeroporto di Louie
-  if (capitolo_ >= 0 && !libera_) return sala_ >= 0 ? sale()[static_cast<std::size_t>(sala_)].luogo : 24;  // casa
   if (c_.ricoverato()) return LUOGO_OSPEDALE;
   if (c_.interruzione()) return LUOGO_BOBINA[static_cast<std::size_t>(c_.bobina())];
   if (const Filo* q = c_.filo_aperto()) return LUOGO_CONTATTO[static_cast<std::size_t>(q->chi)];
@@ -194,12 +203,8 @@ Quadro Gioco::quadro() const {
   Quadro q;
   q.fondo = a_.luogo(luogo_corrente()).fondo;
   const Filo* f = c_.filo_aperto();
-  q.attore = f ? f->chi : capitolo_ == 0 ? 3 : tappa_ == 0 ? 1 : -1;
-  if (foglietto_ >= 0) {
-    const auto v = copione()[static_cast<std::size_t>(foglietto_)].chi;
-    q.attore = v == Volto_::giacca ? 7 : v == Volto_::sceriffo ? 2 : -1;
-    q.abitante = v == Volto_::jackie ? 5 : v == Volto_::tunica ? 6 : -1;
-  }
+  q.attore = f ? f->chi : -1;
+  if (const auto* w = davanti()) w->inquadra(q);
   if (vista_ == Vista::radio) q.attore = 6;
   if (vista_ == Vista::elmer) q.attore = 5;
   if (vista_ == Vista::paese) {
@@ -279,7 +284,7 @@ Gioco::Voce Gioco::voce(int id) {
       const auto prove = std::count(s.prove.begin(), s.prove.end(), true),
                  promesse = std::count_if(s.fili.begin(), s.fili.end(), [](const Filo& f) { return f.aiutato; });
       v.nome = T("Entra nel nido", "Enter the nest");
-      v.fai = [this] { scendi(); };
+      v.fai = [this] { nido_->entra(); };
       v.nota = T("Due livelli da giocare. Prove superate: ", "Two playable levels. Tests passed: ") + n(prove) +
                T(" (vita, getti, tempo). Promesse mantenute: ", " (health, bursts, time). Promises kept: ") + n(promesse) +
                (c_.episodi() & RISERVA ? T(". Taniche di Elmer: ", ". Elmer’s cans: ") + n(s.contea.taniche) : "");
@@ -316,7 +321,7 @@ Gioco::Voce Gioco::voce(int id) {
       const Breccia& b = *c_.incursione();
       v.nome = T("Soccorri ", "Rescue ") + nome_di(b.chi);
       v.tinta = ROSSO;
-      v.fai = [this] { entra_ritorno(false); };
+      v.fai = [this] { ritorno_->entra(false); };
       v.nota = T("Uno sciame punta su ", "A swarm is heading for ") + area(b.zona) + T(". Riporta a casa ", ". Bring home ") +
                nome_di(b.chi) +
                T(": fiducia +1. Altrimenti stasera −1. Non consuma tempo", ": trust +1. Otherwise −1 tonight. Takes no time");
@@ -325,35 +330,35 @@ Gioco::Voce Gioco::voce(int id) {
     case CONVOGLIO_SALVO:
       v.nome = T("Schiera i carri", "Deploy tanks");
       v.tinta = ACQUA;
-      v.fai = [this] { entra_fronte(false); };
+      v.fai = [this] { convoglio_->entra(false); };
       v.nota = T("Scorta un convoglio: 1 turno, jet ", "Escort a convoy: 1 shift, jets ") + n(c_.jet()) +
                T(". Tutti salvi: niente raid. Una volta per atto", ". All safe: no raid. Once per act");
       break;
     case VOLO_RIUSCITO:
       v.nome = T("Vola con Louie", "Fly with Louie");
       v.tinta = ACQUA;
-      v.fai = [this] { entra_volo(false); };
+      v.fai = [this] { volo_->entra(false); };
       v.nota = T("Una volta per atto, senza perdere tempo: le foto mostrano dove colpiranno nei prossimi tre giorni",
                  "Once per act, no time lost: the photos show where they will strike over the next three days");
       break;
     case FUOCO_SPENTO:
       v.nome = T("Esamina il campione", "Inspect the sample");
       v.tinta = AMBRA;
-      v.fai = [this] { entra_incendio(false); };
+      v.fai = [this] { fuoco_->entra(false); };
       v.nota = T("Biff ha trovato una pietra che scotta. Se finisce bene: carica +1, senza perdere la mattina. Se finisce male: Melville",
                  "Biff found a stone that burns. If it ends well: charge +1, without losing the morning. If not: Melville");
       break;
     case LAMA_VINTA:
       v.nome = T("Affronta Ice", "Face Ice");
       v.tinta = AMBRA;
-      v.fai = [this] { entra_duello(false); };
+      v.fai = [this] { duello_->entra(false); };
       v.nota = T("Coltelli al drive-in, una volta sola. Vinci: Ken +1, niente raid oggi. Perdi: Melville. Pari: mattina persa",
                  "Knives at the drive-in, once only. Win: Ken +1, no raid today. Lose: Melville. Draw: morning lost");
       break;
     case ICE_STERZA: {
       v.nome = T("Sfida Ice", "Challenge Ice");
       v.tinta = AMBRA;
-      v.fai = [this] { entra_sfida(false); };
+      v.fai = [this] { corsa_->entra(false); };
       const auto w = c_.viaggio();
       v.nota = (w ? luogo(w->a) + ". " : std::string()) +
                T("Se sterza: carica +1, raid −1. Se freni perdi la mattina, se ti schianti c’è il Melville",
@@ -443,12 +448,13 @@ std::vector<Gioco::Voce> Gioco::voci() {
     v.push_back(
         {T("Turno di notte · la fuga dal Melville", "Night Shift · escape from Melville"), "", [this] { ospedale_->entra(true); }, CREMA});
     v.push_back(
-        {T("Polvere e cromo · sei sfide con Ice", "Dust and Chrome · six duels with Ice"), "", [this] { entra_sfida(true); }, CREMA});
-    v.push_back({T("Lame al drive-in · quattro rivali", "Drive-in Blades · four rivals"), "", [this] { entra_duello(true, 0); }, CREMA});
-    v.push_back({T("Stanze in fiamme · sei allarmi", "Burning rooms · six alarms"), "", [this] { entra_incendio(true); }, CREMA});
-    v.push_back({T("Ali sulla valle · volo libero", "Wings over the Valley · free flight"), "", [this] { entra_volo(true); }, CREMA});
-    v.push_back({T("Fronte di sabbia · convogli liberi", "Sand Front · free convoys"), "", [this] { entra_fronte(true); }, CREMA});
-    v.push_back({T("La strada del ritorno · soccorsi liberi", "The Road Back · free rescues"), "", [this] { entra_ritorno(true); }, CREMA});
+        {T("Polvere e cromo · sei sfide con Ice", "Dust and Chrome · six duels with Ice"), "", [this] { corsa_->entra(true); }, CREMA});
+    v.push_back({T("Lame al drive-in · quattro rivali", "Drive-in Blades · four rivals"), "", [this] { duello_->entra(true, 0); }, CREMA});
+    v.push_back({T("Stanze in fiamme · sei allarmi", "Burning rooms · six alarms"), "", [this] { fuoco_->entra(true); }, CREMA});
+    v.push_back({T("Ali sulla valle · volo libero", "Wings over the Valley · free flight"), "", [this] { volo_->entra(true); }, CREMA});
+    v.push_back({T("Fronte di sabbia · convogli liberi", "Sand Front · free convoys"), "", [this] { convoglio_->entra(true); }, CREMA});
+    v.push_back(
+        {T("La strada del ritorno · soccorsi liberi", "The Road Back · free rescues"), "", [this] { ritorno_->entra(true); }, CREMA});
     v.push_back({T("Indietro", "Back"), "",
                  [this] {
                    vista_ = Vista::menu;
@@ -513,7 +519,7 @@ bool Gioco::apri(int id) {
   if (vista_ != Vista::scena) vista_ = Vista::scena;
   if (mira_ || !contiene(v, id)) return false;
   if (id >= CHIAVE && id <= JACKIE_PARLA) {
-    entra_nettuno();
+    nettuno_->entra();
     return true;
   }
   const auto f = voce(id).fai;
@@ -577,7 +583,7 @@ void Gioco::muovi(int px, int py) {
       if (z.voce >= 100) provato_ = z.voce - 100;
       else scelta_ = z.voce;
     }
-  if (schiera_ == 1 && !pausa_ && py >= Campo::Y0 && py < Campo::Y1) fila_ = std::clamp((py - Campo::fila(0) + 69) / 138, 0, 2);
+  if (auto* s = davanti()) s->muovi(px, py);
 }
 
 // Un numero diverso per ogni schermata: il minigioco aperto, e la sua fase; altrimenti la pagina e la serata

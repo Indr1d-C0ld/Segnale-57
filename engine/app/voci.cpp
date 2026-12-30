@@ -430,9 +430,9 @@ void Gioco::passo_anteprima() {  // la stanza che brucia dietro la pagina: le re
     anteprima_.reset();
     return;
   }
-  if (!anteprima_ || anteprima_->stanza() != a->sala + 1 || anteprima_->seme() != seme_sala(*a) ||
+  if (!anteprima_ || anteprima_->stanza() != a->sala + 1 || anteprima_->seme() != seme_sala(c_, *a) ||
       anteprima_->stato().corrente == a->isolata) {
-    anteprima_.emplace(seme_sala(*a), a->livello, a->sala + 1, a->isolata);
+    anteprima_.emplace(seme_sala(c_, *a), a->livello, a->sala + 1, a->isolata);
     stanza_.arreda(a->sala + 1, fondo_pianta(a->sala + 1));
   }
   stanza_.passo(&*anteprima_, 160, 120);

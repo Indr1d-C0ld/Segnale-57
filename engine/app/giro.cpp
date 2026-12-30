@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <sstream>
 
-#include "app/gioco.hpp"
 #include "app/luoghi.hpp"
+#include "app/nettuno.hpp"
 #include "nucleo/utile.hpp"
 
 using namespace nucleo;
@@ -376,7 +376,7 @@ std::vector<Gioco::Voce> Gioco::voci_valle() {
     Voce q = voce_nettuno();
     q.fai = [this] {
       vista_ = Vista::scena;
-      entra_nettuno();
+      nettuno_->entra();
     };
     v.insert(v.begin(), q);
   }

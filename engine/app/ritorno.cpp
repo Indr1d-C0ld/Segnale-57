@@ -1,10 +1,10 @@
-// La strada del ritorno vista da Gioco: si parte dal furgone, si raggiunge il contatto rimasto fuori, lo si riporta indietro.
+// La strada del ritorno: si parte dal furgone, si raggiunge il contatto rimasto fuori, lo si riporta indietro.
 // Ognuno dei cinque ha il suo guaio, il suo modo di aiutare e la sua firma sul sedile, che resta fra una partita e l'altra.
 #include <algorithm>
 #include <cmath>
 #include <sstream>
 
-#include "app/gioco.hpp"
+#include "app/ritorno.hpp"
 #include "nucleo/utile.hpp"
 
 using namespace nucleo;
@@ -62,71 +62,71 @@ constexpr std::array<Rimasto, 5> RIMASTI{{
 
 // ---- Entrata e uscita ----------------------------------------------------------------------------------------------
 
-Soccorso Gioco::chiamata() const {  // seme e contatto vengono dalla pellicola e dal giorno
-  const Stato& s = c_.stato();
-  const Breccia& b = *c_.incursione();
+Soccorso Gioco::Ritorno::chiamata(const Campagna& c) {  // seme e contatto vengono dalla pellicola e dal giorno
+  const Stato& s = c.stato();
+  const Breccia& b = *c.incursione();
   return Soccorso((s.seme + static_cast<std::uint32_t>(s.giorno) * 7919u) % 1000000u, b.zona, b.chi);
 }
 
-void Gioco::entra_ritorno(bool libero) {
-  if (!libero && !c_.soccorso()) return;
-  libera_ = libero;
-  pausa_ = album_aperto_ = false;
-  vista_ = Vista::scena;
-  scelta_ = 0;
+void Gioco::Ritorno::entra(bool libero) {
+  if (!libero && !g_.c_.soccorso()) return;
+  g_.libera_ = libero;
+  g_.pausa_ = firme_aperte_ = false;
+  g_.vista_ = Vista::scena;
+  g_.scelta_ = 0;
   rientro_ = 0;
   a_tempo_ = false;
   via_.clear();
-  meta_ritorno_.reset();
-  tenuti_.clear();
+  meta_.reset();
+  g_.tenuti_.clear();
   if (!libero) {
-    suoni_.push_back("suono/elbell");
+    g_.suoni_.push_back("suono/elbell");
     return;
   }
-  ++libere_;
-  const int s = static_cast<int>((c_.stato().seme * 1664525u + static_cast<std::uint32_t>(libere_) * 977u) % 1000000u);
-  scelte_ritorno_ = {s % 3, s % 5, 4, Valle::giorno, 0, s};
-  prepara_ritorno();
+  ++g_.libere_;
+  const int s = static_cast<int>((g_.c_.stato().seme * 1664525u + static_cast<std::uint32_t>(g_.libere_) * 977u) % 1000000u);
+  scelte_ = {s % 3, s % 5, 4, Valle::giorno, 0, s};
+  prepara();
 }
 
-void Gioco::prepara_ritorno() {
-  const auto& q = scelte_ritorno_;
+void Gioco::Ritorno::prepara() {
+  const auto& q = scelte_;
   soccorso_.emplace(static_cast<std::uint32_t>(q[5]), q[0], q[1], q[2]);
   pista_.riparti(*soccorso_);
 }
 
-void Gioco::parti_ritorno(bool a_tempo) {
-  if (!libera_) {
-    soccorso_.emplace(chiamata());
+void Gioco::Ritorno::parti(bool a_tempo) {
+  if (!g_.libera_) {
+    soccorso_.emplace(chiamata(g_.c_));
     pista_.riparti(*soccorso_);
   }
   a_tempo_ = a_tempo;
   rientro_ = 1;
   mancano_ = BATTITO * 3;
-  scelta_ = 0;
-  guida_ritorno_ = false;
+  g_.scelta_ = 0;
+  guida_ = false;
   via_.clear();
-  meta_ritorno_.reset();
+  meta_.reset();
   detto_t_ = 0;
-  tenuti_.clear();
-  suoni_.push_back("suono/click");
+  g_.tenuti_.clear();
+  g_.suoni_.push_back("suono/click");
 }
 
-void Gioco::lascia_ritorno(int esito) {
+void Gioco::Ritorno::lascia(int esito) {
   if (esito && soccorso_ && rientro_ == 1) segna_firme();  // anche chi rinuncia finisce nel registro
   soccorso_.reset();
   rientro_ = -1;
-  pausa_ = album_aperto_ = false;
-  scelta_ = 0;
+  g_.pausa_ = firme_aperte_ = false;
+  g_.scelta_ = 0;
   via_.clear();
-  meta_ritorno_.reset();
-  tenuti_.clear();
-  if (!std::exchange(libera_, false) && esito) scegli(esito);
+  meta_.reset();
+  g_.tenuti_.clear();
+  if (!std::exchange(g_.libera_, false) && esito) g_.scegli(esito);
 }
 
 // ---- Le firme sul sedile -------------------------------------------------------------------------------------------
 
-void Gioco::segna_firme() {
+void Gioco::Ritorno::segna_firme() {
   const Stato_soccorso& s = soccorso_->stato();
   Firma& f = firme_[u(soccorso_->chi())];
   ++f.uscite;
@@ -137,17 +137,21 @@ void Gioco::segna_firme() {
     f.illesi += s.salute == 3;
     if (!f.record || s.turno < f.record) f.record = s.turno;
   }
-  if (file_.empty()) return;
+  if (g_.file_.empty()) return;
   std::ostringstream o;
   o << "firme57 1\n";
   for (const Firma& q : firme_)
     o << q.uscite << ' ' << q.salvi << ' ' << q.illesi << ' ' << q.record << ' ' << q.razzi << ' ' << q.ferite << '\n';
-  scrivi_resto(file_ + ".firme", o.str());
+  g_.scrivi_resto(g_.file_ + ".firme", o.str());
 }
 
-void Gioco::leggi_firme() {
-  if (!file_.empty())
-    leggi_resto(file_ + ".firme", {"firme sul sedile", "seat signatures"}, [this](const std::string& s) {
+void Gioco::Ritorno::raccolte(Annali::Conto& q) const {
+  for (const Firma& f : firme_) q["firme"] += f.salvi > 0;
+}
+
+void Gioco::Ritorno::ricorda() {
+  if (!g_.file_.empty())
+    g_.leggi_resto(g_.file_ + ".firme", {"firme sul sedile", "seat signatures"}, [this](const std::string& s) {
       std::istringstream f(s);
       std::string firma;
       int versione = 0;
@@ -161,13 +165,59 @@ void Gioco::leggi_firme() {
     });
 }
 
+// ---- Annali e salvataggio ------------------------------------------------------------------------------------------
+
+std::optional<Schermata::InCorso> Gioco::Ritorno::prova() const {
+  if (!soccorso_ || rientro_ < 1) return {};
+  const auto& s = soccorso_->stato();
+  return voto(Annali::soccorso, s.esito == SOCCORSO_RIUSCITO, 20. * s.salute + 40. * (Soccorso::PASSI - s.turno) / Soccorso::PASSI,
+              g_.libera_, &*soccorso_, s.esito);
+}
+
+void Gioco::Ritorno::scrivi(std::ostream& f) const {
+  const bool si = rientro_ == 1 && !g_.libera_ && !soccorso_->stato().esito;
+  f << '\n' << si;
+  if (!si) return;
+  f << ' ' << a_tempo_ << ' ' << soccorso_->registro().size();
+  for (const int o : soccorso_->registro()) f << ' ' << o;
+}
+
+bool Gioco::Ritorno::leggi(std::istream& f, int versione, const Campagna& c, Ripresa& r) {
+  int si = 0, a_tempo = 0;
+  std::size_t quanti = 0;
+  if (versione < 8) return true;
+  if (!(f >> si)) return false;
+  if (!si) return true;
+  if (!c.soccorso() || !(f >> a_tempo >> quanti) || quanti > static_cast<std::size_t>(Soccorso::PASSI)) return false;
+  std::vector<int> passi(quanti);
+  for (int& o : passi)
+    if (!(f >> o)) return false;
+  Soccorso q = chiamata(c);
+  if (!q.ripeti(passi) || q.stato().esito) return false;
+  r = [this, q, a_tempo] {
+    parti(a_tempo);
+    soccorso_ = q;
+    pista_.riparti(*soccorso_);
+    g_.pausa_ = true;
+  };
+  return true;
+}
+
 // ---- La corsa ------------------------------------------------------------------------------------------------------
 
-bool Gioco::ordina_ritorno(int o) {
-  if (rientro_ != 1 || pausa_ || soccorso_->stato().esito) return false;
+int Gioco::Ritorno::dove() const { return !g_.libera_ && g_.c_.incursione() ? LUOGO_DISTRETTO[u(g_.c_.incursione()->zona)] : 0; }
+
+void Gioco::Ritorno::sospendi(bool ferma) {
+  if (!ferma || rientro_ != 1 || !a_tempo_ || soccorso_->stato().esito) return;
+  g_.pausa_ = true;
+  g_.scelta_ = 0;
+}
+
+bool Gioco::Ritorno::ordina(int o) {
+  if (rientro_ != 1 || g_.pausa_ || soccorso_->stato().esito) return false;
   pista_.affretta();
   if (!soccorso_->posso(o)) {
-    suoni_.push_back("suono/tick");
+    g_.suoni_.push_back("suono/tick");
     return false;
   }
   const Stato_soccorso prima = soccorso_->stato();
@@ -177,29 +227,29 @@ bool Gioco::ordina_ritorno(int o) {
   mancano_ = BATTITO;
   if (!via_.empty() && via_.front() == o) via_.erase(via_.begin());
   else via_.clear();
-  if (o == Soccorso::RAZZO) suoni_.push_back("suono/wooosh");
+  if (o == Soccorso::RAZZO) g_.suoni_.push_back("suono/wooosh");
   if (s.insieme && !prima.insieme) {
     detto_t_ = 110;
-    suoni_.push_back("suono/elbell");
-    meta_ritorno_.reset();
+    g_.suoni_.push_back("suono/elbell");
+    meta_.reset();
   }
   if (s.salute < prima.salute || (prima.copertura && !s.copertura)) {
-    suoni_.push_back(s.salute < prima.salute ? "suono/hurt1" : "suono/met");
-    meta_ritorno_.reset();
+    g_.suoni_.push_back(s.salute < prima.salute ? "suono/hurt1" : "suono/met");
+    meta_.reset();
   }
   for (int i = 0; i < s.quante; ++i)
     if (s.formiche[u(i)].aggancio && !prima.formiche[u(i)].aggancio) {
-      suoni_.push_back("suono/ants");
+      g_.suoni_.push_back("suono/ants");
       break;
     }
   return true;
 }
 
 // Chi clicca indica un posto: il Doc ci va da solo, un passo alla volta, e si ferma se il prossimo fa male
-int Gioco::verso_ritorno() const {
-  if (!meta_ritorno_) return -1;
+int Gioco::Ritorno::verso() const {
+  if (!meta_) return -1;
   const Posto p = soccorso_->stato().doc;
-  const int x = meta_ritorno_->x - p.x, y = meta_ritorno_->y - p.y;
+  const int x = meta_->x - p.x, y = meta_->y - p.y;
   const int a = std::abs(x) >= 6 ? (x > 0 ? 1 : 3) : -1, b = std::abs(y) >= 6 ? (y > 0 ? 2 : 0) : -1;
   const int primo = std::abs(x) >= std::abs(y) ? a : b, secondo = primo == a ? b : a;
   for (const int o : {primo, secondo})
@@ -207,60 +257,60 @@ int Gioco::verso_ritorno() const {
   return -1;
 }
 
-void Gioco::passo_ritorno() {
-  if (rientro_ == 0 && !libera_) {
-    scena_.passo(quadro());
+void Gioco::Ritorno::passo() {
+  if (rientro_ == 0 && !g_.libera_) {
+    g_.scena_.passo(g_.quadro());
     return;
   }
-  if (pausa_ || album_aperto_) return;
+  if (g_.pausa_ || firme_aperte_) return;
   if (detto_t_) --detto_t_;
-  pista_.passo(suoni_);
-  ++tempo_libero_;
+  pista_.passo(g_.suoni_);
+  ++tempo_;
   if (rientro_ == 1 && !pista_.occupato()) {
     if (const int e = soccorso_->stato().esito) {
       segna_firme();
       rientro_ = 2;
       pista_.chiudi(e == SOCCORSO_RIUSCITO);
-      suoni_.push_back(e == SOCCORSO_RIUSCITO ? "suono/elbell" : "suono/ants");
+      g_.suoni_.push_back(e == SOCCORSO_RIUSCITO ? "suono/elbell" : "suono/ants");
       return;
     }
-    if (guida_ritorno_ && via_.empty() && (!a_tempo_ || soccorso_->stato().turno % 3 == 0)) via_ = soccorso_->piano();
+    if (guida_ && via_.empty() && (!a_tempo_ || soccorso_->stato().turno % 3 == 0)) via_ = soccorso_->piano();
     if (a_tempo_) {  // in tempo reale chi non cammina resta fermo, e loro no
       if (--mancano_ > 0) return;
-      const int v = !tenuti_.empty() ? tenuti_.back() : verso_ritorno();
-      if (v < 0) meta_ritorno_.reset();
-      ordina_ritorno(v >= 0 && soccorso_->posso(v) ? v : int{Soccorso::FERMO});
-    } else if (!tenuti_.empty() && ++tenuto_t_ > 9) {  // il tasto tenuto continua a camminare, ma non addosso a una formica
-      if (const int v = tenuti_.back(); soccorso_->posso(v) && !soccorso_->rischio(v)) ordina_ritorno(v);
-    } else if (meta_ritorno_) {
-      if (const int v = verso_ritorno(); v >= 0) ordina_ritorno(v);
-      else meta_ritorno_.reset();
+      const int v = !g_.tenuti_.empty() ? g_.tenuti_.back() : verso();
+      if (v < 0) meta_.reset();
+      ordina(v >= 0 && soccorso_->posso(v) ? v : int{Soccorso::FERMO});
+    } else if (!g_.tenuti_.empty() && ++tenuto_t_ > 9) {  // il tasto tenuto continua a camminare, ma non addosso a una formica
+      if (const int v = g_.tenuti_.back(); soccorso_->posso(v) && !soccorso_->rischio(v)) ordina(v);
+    } else if (meta_) {
+      if (const int v = verso(); v >= 0) ordina(v);
+      else meta_.reset();
     }
   } else if (rientro_ == 1 && a_tempo_) mancano_ = 1;
   else if (rientro_ == 2 && pista_.chiuso()) {
     rientro_ = 3;
-    scelta_ = 0;
+    g_.scelta_ = 0;
   }
 }
 
-std::vector<Gioco::Voce> Gioco::voci_ritorno() {
+std::vector<Gioco::Voce> Gioco::Ritorno::voci() {
   std::vector<Voce> v;
   const auto metti = [&](std::string s, std::function<void()> f, Colore c = CREMA) { v.push_back({std::move(s), "", std::move(f), c}); };
   const auto altra = [this] {
-    scelte_ritorno_[5] = static_cast<int>((static_cast<std::uint32_t>(scelte_ritorno_[5]) * 1664525u + 1013u) % 1000000u);
-    prepara_ritorno();
+    scelte_[5] = static_cast<int>((static_cast<std::uint32_t>(scelte_[5]) * 1664525u + 1013u) % 1000000u);
+    prepara();
   };
   if (rientro_ == 0) {
-    if (libera_) {
-      auto& q = scelte_ritorno_;
+    if (g_.libera_) {
+      auto& q = scelte_;
       const auto gira = [this](std::size_t k, int modulo, int da = 0) {
         return [this, k, modulo, da] {
-          scelte_ritorno_[k] = da + (scelte_ritorno_[k] - da + 1) % modulo;
-          prepara_ritorno();
-          suoni_.push_back("suono/click");
+          scelte_[k] = da + (scelte_[k] - da + 1) % modulo;
+          prepara();
+          g_.suoni_.push_back("suono/click");
         };
       };
-      metti(T("Zona: ", "Area: ") + area(q[0]), gira(0, 3));
+      metti(T("Zona: ", "Area: ") + g_.area(q[0]), gira(0, 3));
       metti(std::string(T("Da salvare: ", "To rescue: ")) + RIMASTI[u(q[1])].nome, gira(1, 5));
       metti(T("Formiche: ", "Ants: ") + n(q[2]), gira(2, 5, 2));
       metti(std::string(T("Ora: ", "Time: ")) + std::array{T("alba", "dawn"), T("giorno", "day"), T("tramonto", "sunset"),
@@ -269,171 +319,148 @@ std::vector<Gioco::Voce> Gioco::voci_ritorno() {
       metti(std::string(T("Tempo: ", "Weather: ")) + (q[4] ? T("tempesta di sabbia", "sandstorm") : T("sereno", "clear")), gira(4, 2));
       metti(T("Altra pellicola: ", "Another reel: ") + n(q[5]), [this, altra] {
         altra();
-        suoni_.push_back("suono/click");
+        g_.suoni_.push_back("suono/click");
       });
     }
     metti(
-        T("Parti · a passi: loro si muovono quando ti muovi tu", "Go · step by step: they move when you do"),
-        [this] { parti_ritorno(false); }, AMBRA);
-    metti(
-        T("Parti · in tempo reale: tieni premute le frecce", "Go · real time: hold the arrow keys"), [this] { parti_ritorno(true); },
+        T("Parti · a passi: loro si muovono quando ti muovi tu", "Go · step by step: they move when you do"), [this] { parti(false); },
         AMBRA);
-    metti(libera_ ? T("Indietro", "Back") : T("Torna al distretto", "Back to the district"), [this] { lascia_ritorno(0); });
+    metti(T("Parti · in tempo reale: tieni premute le frecce", "Go · real time: hold the arrow keys"), [this] { parti(true); }, AMBRA);
+    metti(g_.libera_ ? T("Indietro", "Back") : T("Torna al distretto", "Back to the district"), [this] { lascia(0); });
     return v;
   }
   if (rientro_ == 3) {
-    if (libera_) {
+    if (g_.libera_) {
       metti(T("Rifai la stessa strada", "Retry the same road"), [this] {
-        prepara_ritorno();
-        parti_ritorno(a_tempo_);
+        prepara();
+        parti(a_tempo_);
       });
       metti(T("Altro soccorso", "Another rescue"), [this, altra] {
         rientro_ = 0;
-        scelta_ = 0;
+        g_.scelta_ = 0;
         altra();
       });
-      metti(T("Torna al gioco", "Return to the game"), [this] { lascia_ritorno(0); });
-    } else metti(T("Torna alla campagna", "Return to campaign"), [this] { lascia_ritorno(soccorso_->stato().esito); });
+      metti(T("Torna al gioco", "Return to the game"), [this] { lascia(0); });
+    } else metti(T("Torna alla campagna", "Return to campaign"), [this] { lascia(soccorso_->stato().esito); });
     return v;
   }
-  metti(T("Riprendi", "Resume"), [this] { pausa_ = false; });
-  metti(T("Impostazioni", "Settings"), [this] { apri_impostazioni(); });
-  if (!libera_) {
-    metti(T("Salva", "Save"),
-          [this] { avvisa(salva() ? T("Soccorso salvato", "Rescue saved") : T("Salvataggio non riuscito", "Could not save")); });
-    metti(T("Carica", "Load"),
-          [this] { avvisa(carica() ? T("Partita caricata", "Game loaded") : T("Nessuna partita valida", "No valid save")); });
-  }
+  v = voci_di_pausa("Soccorso salvato", "Rescue saved");
   metti(T("Le firme sul sedile", "Signatures on the seat"), [this] {
-    album_aperto_ = true;
-    pausa_ = false;
+    firme_aperte_ = true;
+    g_.pausa_ = false;
   });
-  metti("Italiano / English", [this] { opzione(Impostazioni::lingua, t_.italiano); });
-  if (libera_) metti(T("Lascia il soccorso", "Leave the rescue"), [this] { lascia_ritorno(0); });
-  else if (soccorso_->registro().empty()) metti(T("Torna al distretto", "Back to the district"), [this] { lascia_ritorno(0); });
+  v.push_back(voce_lingua());
+  if (g_.libera_) metti(T("Lascia il soccorso", "Leave the rescue"), [this] { lascia(0); });
+  else if (soccorso_->registro().empty()) metti(T("Torna al distretto", "Back to the district"), [this] { lascia(0); });
   else
-    metti(
-        T("Rinuncia: stasera il distretto perde 1", "Give up: the district loses 1 tonight"), [this] { lascia_ritorno(SOCCORSO_PERSO); },
-        ROSSO);
+    metti(T("Rinuncia: stasera il distretto perde 1", "Give up: the district loses 1 tonight"), [this] { lascia(SOCCORSO_PERSO); }, ROSSO);
   return v;
 }
 
-void Gioco::premi_ritorno(Tasto k) {
-  if (album_aperto_) {
-    if (k == Tasto::esc || k == Tasto::pausa || k == Tasto::invio || k == Tasto::spazio || k == Tasto::taccuino) album_aperto_ = false;
+void Gioco::Ritorno::premi(Tasto k) {
+  if (firme_aperte_) {
+    if (k == Tasto::esc || k == Tasto::pausa || k == Tasto::invio || k == Tasto::spazio || k == Tasto::taccuino) firme_aperte_ = false;
     return;
   }
-  if (rientro_ == 0 || rientro_ == 3 || pausa_) {
-    if (pausa_ && (k == Tasto::esc || k == Tasto::pausa)) {
-      pausa_ = false;
+  if (rientro_ == 0 || rientro_ == 3 || g_.pausa_) {
+    if (g_.pausa_ && (k == Tasto::esc || k == Tasto::pausa)) {
+      g_.pausa_ = false;
       return;
     }
     if (k == Tasto::taccuino) {
-      album_aperto_ = true;
+      firme_aperte_ = true;
       return;
     }
-    const auto v = voci_ritorno();
-    const int m = static_cast<int>(v.size());
-    scelta_ = std::clamp(scelta_, 0, m - 1);
-    if (k == Tasto::giu) scelta_ = (scelta_ + 1) % m;
-    if (k == Tasto::su) scelta_ = (scelta_ + m - 1) % m;
-    const int i = rientro_ == 0 && k == Tasto::esc   ? m - 1
-                  : k == Tasto::invio                ? scelta_
-                  : k >= Tasto::n1 && k <= Tasto::n9 ? static_cast<int>(k) - static_cast<int>(Tasto::n1)
-                                                     : -1;
-    if (i >= 0 && i < m) {
-      const auto f = v[u(i)].fai;
-      f();
-    }
+    menu(voci(), k, rientro_ == 0);
     return;
   }
   if (rientro_ == 2) {
     if (k == Tasto::invio || k == Tasto::spazio || k == Tasto::esc) {
       rientro_ = 3;
-      scelta_ = 0;
+      g_.scelta_ = 0;
     }
     return;
   }
   const int v = k == Tasto::su ? 0 : k == Tasto::destra ? 1 : k == Tasto::giu ? 2 : k == Tasto::sinistra ? 3 : -1;
   // in tempo reale contano i tasti tenuti
   if (v >= 0) {
-    meta_ritorno_.reset();
+    meta_.reset();
     tenuto_t_ = 0;
-    if (!a_tempo_) ordina_ritorno(v);
+    if (!a_tempo_) ordina(v);
     return;
   }
   switch (k) {
     case Tasto::spazio:
     case Tasto::invio:
-    case Tasto::getto: ordina_ritorno(Soccorso::RAZZO); break;
+    case Tasto::getto: ordina(Soccorso::RAZZO); break;
     case Tasto::usa:
-      if (!a_tempo_) ordina_ritorno(Soccorso::FERMO);
+      if (!a_tempo_) ordina(Soccorso::FERMO);
       break;
     case Tasto::guida:
-      guida_ritorno_ = !guida_ritorno_;
+      guida_ = !guida_;
       via_.clear();
       break;
     case Tasto::segnale:
       a_tempo_ = !a_tempo_;
       mancano_ = BATTITO * 2;
-      meta_ritorno_.reset();
-      tenuti_.clear();
+      meta_.reset();
+      g_.tenuti_.clear();
       break;
-    case Tasto::taccuino: album_aperto_ = true; break;
+    case Tasto::taccuino: firme_aperte_ = true; break;
     case Tasto::esc:
     case Tasto::pausa:
-      pausa_ = true;
-      scelta_ = 0;
-      tenuti_.clear();
+      g_.pausa_ = true;
+      g_.scelta_ = 0;
+      g_.tenuti_.clear();
       break;
     case Tasto::salva:
-      if (!libera_) avvisa(salva() ? T("Soccorso salvato", "Rescue saved") : T("Salvataggio non riuscito", "Could not save"));
+      if (!g_.libera_) salva("Soccorso salvato", "Rescue saved");
       break;
-    case Tasto::carica: avvisa(carica() ? T("Partita caricata", "Game loaded") : T("Nessuna partita valida", "No valid save")); break;
+    case Tasto::carica: carica(); break;
     default: break;
   }
 }
 
-void Gioco::clic_ritorno(int px, int py) {
-  if (album_aperto_) {
-    album_aperto_ = false;
+void Gioco::Ritorno::clic(int px, int py) {
+  if (firme_aperte_) {
+    firme_aperte_ = false;
     return;
   }
   if (rientro_ == 2) {
     rientro_ = 3;
-    scelta_ = 0;
+    g_.scelta_ = 0;
     return;
   }
-  if (rientro_ != 1 || pausa_ || py < Pista::Y0 || py >= Pista::Y1) return;
+  if (rientro_ != 1 || g_.pausa_ || py < Pista::Y0 || py >= Pista::Y1) return;
   const Posto q = pista_.punto(px, py);
   const auto maglia = [](int v, int da, int a) { return std::clamp(da + (v - da + 6) / 12 * 12, da, a); };
-  meta_ritorno_ = Posto{maglia(q.x, Soccorso::X0, Soccorso::X1), maglia(q.y, Soccorso::Y0, Soccorso::Y1)};
+  meta_ = Posto{maglia(q.x, Soccorso::X0, Soccorso::X1), maglia(q.y, Soccorso::Y0, Soccorso::Y1)};
 }
 
 // ---- Disegno -------------------------------------------------------------------------------------------------------
 
-void Gioco::disegna_firme(Tela& t) {
+void Gioco::Ritorno::pagina_firme(Tela& t) {
   t.rettangolo(0, 0, LARGO, ALTO, NOTTE);
-  grande_.scrivi(t, 24, 12, T("Le firme sul sedile", "Signatures on the seat"), AMBRA);
+  g_.grande_.scrivi(t, 24, 12, T("Le firme sul sedile", "Signatures on the seat"), AMBRA);
   Firma tot;
   for (const Firma& f : firme_) {
     tot.uscite += f.uscite;
     tot.salvi += f.salvi;
     tot.illesi += f.illesi;
   }
-  medio_.a_destra(t, LARGO - 24, 18,
-                  T("Uscite ", "Runs ") + n(tot.uscite) + T(" · ritorni a casa ", " · brought home ") + n(tot.salvi) +
-                      T(" · senza un graffio ", " · unscathed ") + n(tot.illesi),
-                  CREMA);
+  g_.medio_.a_destra(t, LARGO - 24, 18,
+                     T("Uscite ", "Runs ") + n(tot.uscite) + T(" · ritorni a casa ", " · brought home ") + n(tot.salvi) +
+                         T(" · senza un graffio ", " · unscathed ") + n(tot.illesi),
+                     CREMA);
   for (int i = 0; i < 5; ++i) {
     const int y = 52 + i * 88;
     const Firma& f = firme_[u(i)];
     const Rimasto& r = RIMASTI[u(i)];
     t.rettangolo(24, y, 912, 82, TASTO);
     t.cornice(24, y, 912, 82, f.illesi ? AMBRA : BORDO);
-    scena_.ritratto(t, 32, y + 6, i);
-    grande_.scrivi(t, 124, y + 5, r.nome, f.salvi ? AMBRA : SPENTO);
-    piccolo_.paragrafo(t, 124, y + 33, 420, T(r.dono_it, r.dono_en), f.salvi ? CREMA : SPENTO, 3);
+    g_.scena_.ritratto(t, 32, y + 6, i);
+    g_.grande_.scrivi(t, 124, y + 5, r.nome, f.salvi ? AMBRA : SPENTO);
+    g_.piccolo_.paragrafo(t, 124, y + 33, 420, T(r.dono_it, r.dono_en), f.salvi ? CREMA : SPENTO, 3);
     const std::array<std::pair<const char*, std::string>, 6> dati{
         {{T("Uscite", "Runs"), n(f.uscite)},
          {T("Ritorni a casa", "Brought home"), n(f.salvi)},
@@ -443,15 +470,16 @@ void Gioco::disegna_firme(Tela& t) {
          {T("Morsi presi", "Bites taken"), n(f.ferite)}}};
     for (std::size_t k = 0; k < dati.size(); ++k) {
       const int x = 566 + static_cast<int>(k % 2) * 186, ry = y + 9 + static_cast<int>(k / 2) * 23;
-      piccolo_.scrivi(t, x, ry, dati[k].first, SPENTO);
-      piccolo_.a_destra(t, x + 172, ry, dati[k].second, f.uscite ? CREMA : SPENTO);
+      g_.piccolo_.scrivi(t, x, ry, dati[k].first, SPENTO);
+      g_.piccolo_.a_destra(t, x + 172, ry, dati[k].second, f.uscite ? CREMA : SPENTO);
     }
   }
-  medio_.scrivi(t, 24, 502,
-                T("Contano anche i soccorsi liberi. {J} o {Esc} per chiudere.", "Free rescues count too. {J} or {Esc} to close."), SPENTO);
+  g_.medio_.scrivi(t, 24, 502,
+                   T("Contano anche i soccorsi liberi. {J} o {Esc} per chiudere.", "Free rescues count too. {J} or {Esc} to close."),
+                   SPENTO);
 }
 
-std::pair<std::string, Colore> Gioco::avviso_ritorno() const {
+std::pair<std::string, Colore> Gioco::Ritorno::avviso() const {
   const Stato_soccorso& s = soccorso_->stato();
   const Rimasto& r = RIMASTI[u(soccorso_->chi())];
   if (rientro_ >= 2)
@@ -480,52 +508,51 @@ std::pair<std::string, Colore> Gioco::avviso_ritorno() const {
           AMBRA};
 }
 
-void Gioco::disegna_ritorno(Tela& t, Tavolozza& p, float frazione) {
-  if (album_aperto_) {
-    disegna_firme(t);
+void Gioco::Ritorno::disegna(Tela& t, Tavolozza& p, float frazione) {
+  if (firme_aperte_) {
+    pagina_firme(t);
     return;
   }
-  const auto voci = voci_ritorno();
-  if (rientro_ == 0 && !libera_) {
-    const Breccia& b = *c_.incursione();
+  const auto scelte = voci();
+  if (rientro_ == 0 && !g_.libera_) {
+    const Breccia& b = *g_.c_.incursione();
     const Rimasto& r = RIMASTI[u(b.chi)];
-    scena_.disegna(t, quadro());
-    scena_.velo(t, 0, 28);
+    g_.scena_.disegna(t, g_.quadro());
+    g_.scena_.velo(t, 0, 28);
     t.rettangolo(0, 27, LARGO, 1, AMBRA);
-    medio_.scrivi(t, 12, 5, T("La strada del ritorno", "The Road Back"), AMBRA);
-    medio_.a_destra(t, LARGO - 12, 5, area(b.zona), SPENTO);
-    scena_.velo(t, 330, ALTO - 330);
+    g_.medio_.scrivi(t, 12, 5, T("La strada del ritorno", "The Road Back"), AMBRA);
+    g_.medio_.a_destra(t, LARGO - 12, 5, g_.area(b.zona), SPENTO);
+    g_.scena_.velo(t, 330, ALTO - 330);
     t.rettangolo(0, 330, LARGO, 1, AMBRA);
-    scena_.ritratto(t, 16, 340, b.chi);
-    int y = medio_.paragrafo(t, 108, 338, LARGO - 124,
-                             T("Uno sciame ha superato la prima linea. ", "A swarm broke through the first line. ") +
-                                 std::string(T(r.guaio_it, r.guaio_en)),
-                             CREMA, 2) +
+    g_.scena_.ritratto(t, 16, 340, b.chi);
+    int y = g_.medio_.paragrafo(t, 108, 338, LARGO - 124,
+                                T("Uno sciame ha superato la prima linea. ", "A swarm broke through the first line. ") +
+                                    std::string(T(r.guaio_it, r.guaio_en)),
+                                CREMA, 2) +
             3;
-    y = medio_.paragrafo(t, 108, y, LARGO - 124, T(r.dono_it, r.dono_en), ACQUA, 2) + 3;
-    medio_.paragrafo(t, 108, y, LARGO - 124,
-                     T("Riesci: fiducia +1 e il distretto è salvo. Fallisci: stasera −1. Non costa turni.",
-                       "Succeed: trust +1 and the district is safe. Fail: −1 tonight. Takes no time."),
-                     SPENTO, 1);
-    scelta_ = std::clamp(scelta_, 0, static_cast<int>(voci.size()) - 1);
-    for (int i = 0; i < static_cast<int>(voci.size()); ++i) bottone(t, 16, 432 + i * 35, LARGO - 32, 30, voci[u(i)], i, true);
+    y = g_.medio_.paragrafo(t, 108, y, LARGO - 124, T(r.dono_it, r.dono_en), ACQUA, 2) + 3;
+    g_.medio_.paragrafo(t, 108, y, LARGO - 124,
+                        T("Riesci: fiducia +1 e il distretto è salvo. Fallisci: stasera −1. Non costa turni.",
+                          "Succeed: trust +1 and the district is safe. Fail: −1 tonight. Takes no time."),
+                        SPENTO, 1);
+    elenco(t, scelte, 16, 432, LARGO - 32, 30, 35);
     return;
   }
   const Stato_soccorso& s = soccorso_->stato();
-  const int ora = libera_ ? scelte_ritorno_[3] : Valle::giorno;
-  valle_.colori(p, ora);
-  const bool fermo = rientro_ == 1 && !pausa_;
-  pista_.disegna(
-      t, *soccorso_, fermo && guida_ritorno_ ? via_ : std::vector<int>{}, fermo && !a_tempo_,
-      {ora, libera_ ? ora == Valle::tramonto : c_.stato().ora == 15, libera_ ? scelte_ritorno_[4] != 0 : c_.stato().turno().tempesta != 0},
-      pausa_ ? 0 : frazione);
+  const int ora = g_.libera_ ? scelte_[3] : Valle::giorno;
+  g_.valle_.colori(p, ora);
+  const bool fermo = rientro_ == 1 && !g_.pausa_;
+  pista_.disegna(t, *soccorso_, fermo && guida_ ? via_ : std::vector<int>{}, fermo && !a_tempo_,
+                 {ora, g_.libera_ ? ora == Valle::tramonto : g_.c_.stato().ora == 15,
+                  g_.libera_ ? scelte_[4] != 0 : g_.c_.stato().turno().tempesta != 0},
+                 g_.pausa_ ? 0 : frazione);
 
   t.rettangolo(0, 0, LARGO, 28, NOTTE);
   t.rettangolo(0, 27, LARGO, 1, AMBRA);
   t.rettangolo(0, Pista::Y1, LARGO, ALTO - Pista::Y1, NOTTE);
   t.rettangolo(0, Pista::Y1, LARGO, 1, AMBRA);
-  int px = medio_.scrivi(t, 12, 5, T("La strada del ritorno", "The Road Back"), AMBRA) + 16;
-  px = medio_.scrivi(t, px, 5, area(s.zona), CREMA) + 16;
+  int px = g_.medio_.scrivi(t, 12, 5, T("La strada del ritorno", "The Road Back"), AMBRA) + 16;
+  px = g_.medio_.scrivi(t, px, 5, g_.area(s.zona), CREMA) + 16;
   constexpr std::array<int, 9> CUORE{0x0c6, 0x1ef, 0x1ff, 0x1ff, 0x1ff, 0x0fe, 0x07c, 0x038, 0x010};
   for (int k = 0; k < 3; ++k)
     for (int j = 0; j < 9; ++j)
@@ -540,14 +567,15 @@ void Gioco::disegna_ritorno(Tela& t, Tavolozza& p, float frazione) {
   }
   px += std::max(2, s.razzi) * 11 + 14;
   const int resta = Soccorso::PASSI - s.turno;
-  px = medio_.scrivi(t, px, 5, T("Passi ", "Steps ") + n(resta), resta < 20 ? ROSSO : CREMA) + 10;
+  px = g_.medio_.scrivi(t, px, 5, T("Passi ", "Steps ") + n(resta), resta < 20 ? ROSSO : CREMA) + 10;
   t.rettangolo(px, 10, 162, 8, TASTO);
   t.rettangolo(px + 1, 11, resta * 2, 6, resta < 20 ? ROSSO : VERDE);
-  medio_.a_destra(t, LARGO - 12, 5,
-                  avviso_t_ ? avviso_
-                  : libera_ ? T("Soccorso libero", "Free rescue")
-                            : T("Giorno ", "Day ") + n(c_.stato().giorno + 1) + "  " + (c_.stato().ora == 9 ? "09:00" : "15:00"),
-                  SPENTO);
+  g_.medio_.a_destra(t, LARGO - 12, 5,
+                     g_.avviso_t_ ? g_.avviso_
+                     : g_.libera_
+                         ? T("Soccorso libero", "Free rescue")
+                         : T("Giorno ", "Day ") + n(g_.c_.stato().giorno + 1) + "  " + (g_.c_.stato().ora == 9 ? "09:00" : "15:00"),
+                     SPENTO);
 
   const std::array<std::string, 6> ordini{
       T("{↑} Nord", "{↑} North"),           T("{→} Est", "{→} East"),    T("{↓} Sud", "{↓} South"), T("{←} Ovest", "{←} West"),
@@ -555,57 +583,55 @@ void Gioco::disegna_ritorno(Tela& t, Tavolozza& p, float frazione) {
   for (int o = 0, bx = 8; o < 6; ++o) {
     const int w = o < 4 ? 112 : 168;
     const bool si = fermo && soccorso_->posso(o), male = si && !a_tempo_ && o < 4 && soccorso_->rischio(o);
-    t.rettangolo(bx, 462, w - 4, 26, si && o == provato_ ? TASTO_VIVO : TASTO);
-    t.cornice(bx, 462, w - 4, 26, si && guida_ritorno_ && !via_.empty() && via_.front() == o ? ACQUA : male ? ROSSO : BORDO);
-    medio_.scrivi(t, bx + 8, 467, ordini[u(o)], !si ? SPENTO : male ? ROSSO : o == 4 ? AMBRA : CREMA);
-    if (o == 4) medio_.a_destra(t, bx + w - 12, 467, "×" + n(s.razzi), SPENTO);
+    t.rettangolo(bx, 462, w - 4, 26, si && o == g_.provato_ ? TASTO_VIVO : TASTO);
+    t.cornice(bx, 462, w - 4, 26, si && guida_ && !via_.empty() && via_.front() == o ? ACQUA : male ? ROSSO : BORDO);
+    g_.medio_.scrivi(t, bx + 8, 467, ordini[u(o)], !si ? SPENTO : male ? ROSSO : o == 4 ? AMBRA : CREMA);
+    if (o == 4) g_.medio_.a_destra(t, bx + w - 12, 467, "×" + n(s.razzi), SPENTO);
     if (rientro_ == 1)
-      zone_.push_back({bx, 462, w - 4, 26,
-                       [this, o] {
-                         meta_ritorno_.reset();
-                         ordina_ritorno(o);
-                       },
-                       100 + o});
+      g_.zone_.push_back({bx, 462, w - 4, 26,
+                          [this, o] {
+                            meta_.reset();
+                            ordina(o);
+                          },
+                          100 + o});
     bx += w;
   }
   const auto tasto = [&](int i, std::string nome, Tasto k, Colore c) {
-    bottone(t, 8 + i * 196, 491, 192, 24, {std::move(nome), "", [this, k] { premi_ritorno(k); }, c}, -1, false);
+    g_.bottone(t, 8 + i * 196, 491, 192, 24, {std::move(nome), "", [this, k] { premi(k); }, c}, -1, false);
   };
-  tasto(0, std::string("{G} ") + T("Via sicura", "Safe path"), Tasto::guida, guida_ritorno_ ? ACQUA : CREMA);
+  tasto(0, std::string("{G} ") + T("Via sicura", "Safe path"), Tasto::guida, guida_ ? ACQUA : CREMA);
   tasto(1, std::string("{R} ") + (a_tempo_ ? T("Tempo reale", "Real time") : T("A passi", "Step by step")), Tasto::segnale,
         a_tempo_ ? ACQUA : CREMA);
   tasto(2, std::string("{J} ") + T("Firme", "Signatures"), Tasto::taccuino, CREMA);
   tasto(3, std::string("{P} ") + T("Pausa", "Pause"), Tasto::pausa, CREMA);
   pista_.radar(t, *soccorso_, 820, 459);
-  const auto [avviso, tinta] = avviso_ritorno();
-  medio_.paragrafo(t, 12, 519, 800, avviso, tinta, 1);
+  const auto [detto, tinta] = avviso();
+  g_.medio_.paragrafo(t, 12, 519, 800, detto, tinta, 1);
 
   if (rientro_ == 0) {
-    zone_.clear();
-    const int W = 540, X = 350, H = 58 + static_cast<int>(voci.size()) * 34, Y = Pista::Y0 + (Pista::Y1 - Pista::Y0 - H) / 2;
+    g_.zone_.clear();
+    const int W = 540, X = 350, H = 58 + static_cast<int>(scelte.size()) * 34, Y = Pista::Y0 + (Pista::Y1 - Pista::Y0 - H) / 2;
     t.rettangolo(X, Y, W, H, NOTTE);
     t.cornice(X, Y, W, H, AMBRA);
-    grande_.scrivi(t, X + 18, Y + 10, T("Soccorso libero", "Free rescue"), AMBRA);
-    scelta_ = std::clamp(scelta_, 0, static_cast<int>(voci.size()) - 1);
-    for (int i = 0; i < static_cast<int>(voci.size()); ++i) bottone(t, X + 18, Y + 46 + i * 34, W - 36, 29, voci[u(i)], i, true);
-    const Rimasto& r = RIMASTI[u(scelte_ritorno_[1])];
+    g_.grande_.scrivi(t, X + 18, Y + 10, T("Soccorso libero", "Free rescue"), AMBRA);
+    elenco(t, scelte, X + 18, Y + 46, W - 36, 29, 34);
+    const Rimasto& r = RIMASTI[u(scelte_[1])];
     const int BY = 118;  // a sinistra chi si va a prendere
     t.rettangolo(24, BY, 308, 236, NOTTE);
     t.cornice(24, BY, 308, 236, BORDO);
     // i ritratti hanno i colori delle scene: qui si vede com'è da lassù
     t.rettangolo(36, BY + 12, 78, 72, TASTO);
     t.cornice(36, BY + 12, 78, 72, BORDO);
-    pista_.persona(t, 75, static_cast<float>(BY + 48), static_cast<float>(tempo_libero_) * .03f, static_cast<float>(tempo_libero_) * .25f,
-                   scelte_ritorno_[1], 3);
-    grande_.scrivi(t, 128, BY + 16, r.nome, AMBRA);
-    medio_.scrivi(t, 128, BY + 48, T("Ritorni a casa: ", "Brought home: ") + n(firme_[u(scelte_ritorno_[1])].salvi), SPENTO);
-    const int y = piccolo_.paragrafo(t, 36, BY + 94, 284, T(r.guaio_it, r.guaio_en), CREMA, 4) + 6;
-    piccolo_.paragrafo(t, 36, y, 284, T(r.dono_it, r.dono_en), ACQUA, 4);
+    pista_.persona(t, 75, static_cast<float>(BY + 48), static_cast<float>(tempo_) * .03f, static_cast<float>(tempo_) * .25f, scelte_[1], 3);
+    g_.grande_.scrivi(t, 128, BY + 16, r.nome, AMBRA);
+    g_.medio_.scrivi(t, 128, BY + 48, T("Ritorni a casa: ", "Brought home: ") + n(firme_[u(scelte_[1])].salvi), SPENTO);
+    const int y = g_.piccolo_.paragrafo(t, 36, BY + 94, 284, T(r.guaio_it, r.guaio_en), CREMA, 4) + 6;
+    g_.piccolo_.paragrafo(t, 36, y, 284, T(r.dono_it, r.dono_en), ACQUA, 4);
     return;
   }
-  if (!pausa_ && rientro_ != 3) return;
-  zone_.clear();
-  const int W = 720, X = (LARGO - W) / 2, H = (rientro_ == 3 ? 294 : 92) + static_cast<int>(voci.size()) * 34,
+  if (!g_.pausa_ && rientro_ != 3) return;
+  g_.zone_.clear();
+  const int W = 720, X = (LARGO - W) / 2, H = (rientro_ == 3 ? 294 : 92) + static_cast<int>(scelte.size()) * 34,
             Y = Pista::Y0 + (Pista::Y1 - Pista::Y0 - H) / 2;
   t.rettangolo(X, Y, W, H, NOTTE);
   t.cornice(X, Y, W, H, AMBRA);
@@ -614,21 +640,21 @@ void Gioco::disegna_ritorno(Tela& t, Tavolozza& p, float frazione) {
     const Cronaca_soccorso& q = soccorso_->cronaca();
     const Rimasto& r = RIMASTI[u(soccorso_->chi())];
     const bool bene = s.esito == SOCCORSO_RIUSCITO;
-    grande_.scrivi(t, X + 20, Y + 10,
-                   bene       ? r.nome + std::string(s.salute == 3 ? T(" è a casa, senza un graffio", " is home without a scratch")
-                                                                   : T(" è a casa", " is home"))
-                   : s.salute ? T("È calato il buio", "Darkness fell")
-                              : T("Lo sciame passa", "The swarm gets through"),
-                   bene ? VERDE : ROSSO);
+    g_.grande_.scrivi(t, X + 20, Y + 10,
+                      bene       ? r.nome + std::string(s.salute == 3 ? T(" è a casa, senza un graffio", " is home without a scratch")
+                                                                      : T(" è a casa", " is home"))
+                      : s.salute ? T("È calato il buio", "Darkness fell")
+                                 : T("Lo sciame passa", "The swarm gets through"),
+                      bene ? VERDE : ROSSO);
     pista_.mappa(t, *soccorso_, X + W - 341, y + 2);
-    piccolo_.scrivi(t, X + W - 341, y + 206, T("Andata in ambra, ritorno in verde", "Outward in amber, return in green"), SPENTO);
+    g_.piccolo_.scrivi(t, X + W - 341, y + 206, T("Andata in ambra, ritorno in verde", "Outward in amber, return in green"), SPENTO);
     const int largo = W - 382;
-    int ry = medio_.paragrafo(t, X + 20, y, largo,
-                              libera_ ? (bene ? T("Un’altra firma sul sedile.", "One more signature on the seat.")
-                                              : T("Il sedile resta vuoto.", "The seat stays empty."))
-                              : bene  ? T("Fiducia +1. Lo sciame non passa.", "Trust +1. The swarm is stopped.")
-                                      : T("Stasera il distretto perde 1.", "The district loses 1 tonight."),
-                              bene ? AMBRA : CREMA, 2) +
+    int ry = g_.medio_.paragrafo(t, X + 20, y, largo,
+                                 g_.libera_ ? (bene ? T("Un’altra firma sul sedile.", "One more signature on the seat.")
+                                                    : T("Il sedile resta vuoto.", "The seat stays empty."))
+                                 : bene     ? T("Fiducia +1. Lo sciame non passa.", "Trust +1. The swarm is stopped.")
+                                            : T("Stasera il distretto perde 1.", "The district loses 1 tonight."),
+                                 bene ? AMBRA : CREMA, 2) +
              6;
     const std::array<std::pair<const char*, std::string>, 7> dati{
         {{T("Passi", "Steps"), n(s.turno) + T(", minimo ", ", minimum ") + n(soccorso_->minimo())},
@@ -640,22 +666,22 @@ void Gioco::disegna_ritorno(Tela& t, Tavolozza& p, float frazione) {
          {T("Razzi", "Flares"), n(static_cast<long>(q.lanci.size()))},
          {T("Morsi", "Bites"), n(static_cast<long>(q.ferite.size()))}}};
     for (const auto& [nome, v] : dati) {
-      medio_.scrivi(t, X + 20, ry, nome, SPENTO);
-      medio_.a_destra(t, X + 20 + largo, ry, v, CREMA);
+      g_.medio_.scrivi(t, X + 20, ry, nome, SPENTO);
+      g_.medio_.a_destra(t, X + 20 + largo, ry, v, CREMA);
       ry += 19;
     }
-    medio_.paragrafo(t, X + 20, ry + 5, largo, T(bene ? r.bene_it : r.male_it, bene ? r.bene_en : r.male_en), ACQUA, 3);
+    g_.medio_.paragrafo(t, X + 20, ry + 5, largo, T(bene ? r.bene_it : r.male_it, bene ? r.bene_en : r.male_en), ACQUA, 3);
     y += 238;
   } else {
-    grande_.scrivi(t, X + 20, Y + 10, T("Pausa", "Paused"), AMBRA);
-    y = medio_.paragrafo(t, X + 20, y, W - 40,
-                         T("{Frecce} o clic per camminare, {Spazio} lascia un razzo che le attira per nove passi. Le frecce rosse intorno "
-                           "al Doc dicono dove verresti morso.",
-                           "{Arrows} or click to walk, {Space} drops a flare that draws them for nine steps. Red arrows around Doc show "
-                           "where you would be bitten."),
-                         CREMA, 2) +
+    g_.grande_.scrivi(t, X + 20, Y + 10, T("Pausa", "Paused"), AMBRA);
+    y = g_.medio_.paragrafo(
+            t, X + 20, y, W - 40,
+            T("{Frecce} o clic per camminare, {Spazio} lascia un razzo che le attira per nove passi. Le frecce rosse intorno "
+              "al Doc dicono dove verresti morso.",
+              "{Arrows} or click to walk, {Space} drops a flare that draws them for nine steps. Red arrows around Doc show "
+              "where you would be bitten."),
+            CREMA, 2) +
         6;
   }
-  scelta_ = std::clamp(scelta_, 0, static_cast<int>(voci.size()) - 1);
-  for (int i = 0; i < static_cast<int>(voci.size()); ++i) bottone(t, X + 20, y + i * 34, W - 40, 29, voci[u(i)], i, true);
+  elenco(t, scelte, X + 20, y, W - 40, 29, 34);
 }

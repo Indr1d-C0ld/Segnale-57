@@ -111,8 +111,7 @@ void Gioco::apri_impostazioni(int pagina) {
   regola_pagina_ = pagina;
   regola_voce_ = regola_colonna_ = 0;
   ascolta_ = false;
-  tenuti_.clear();
-  sterzo_ = 0;
+  sospendi(false);
   suoni_.push_back("suono/click");
 }
 
@@ -121,8 +120,7 @@ void Gioco::apri_mod() {
   sicuro_ = guida_mod_ = false;
   regola_pagina_ = 0;
   mod_voce_ = std::clamp(mod_voce_, 0, std::max(0, static_cast<int>(mod_.mod().size()) - 1));
-  tenuti_.clear();
-  sterzo_ = 0;
+  sospendi(false);
   suoni_.push_back("suono/click");
 }
 

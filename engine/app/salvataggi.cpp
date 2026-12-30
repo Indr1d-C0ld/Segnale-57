@@ -10,7 +10,6 @@
 #include <sstream>
 
 #include "app/gioco.hpp"
-#include "app/reparto.hpp"
 #include "nucleo/diario.hpp"
 #include "nucleo/disco.hpp"
 #include "nucleo/utile.hpp"
@@ -122,198 +121,26 @@ bool Gioco::carica_da(const std::string& file) {
     if (!(f >> id)) return false;
   auto c = Campagna::riprendi(a_.orari(), seme, r, episodi);
   if (!c) return false;
-  int nel_nido = 0, tempo = 0;
-  std::vector<Mossa> mosse;
-  if (versione >= 2) {
-    if (!(f >> nel_nido)) return false;
-    if (nel_nido) {
-      if (c->stato().fase != Fase::finale || !(f >> tempo >> quante) || quante > 200000) return false;
-      mosse.resize(quante);
-      for (auto& m : mosse)
-        if (!(f >> m.tempo >> m.tipo >> m.dato)) return false;
-    }
-  }
-  std::optional<Fuga> fuga;
-  if (versione >= 3) {
-    if (!Ospedale::leggi(f, *c, fuga) || (fuga && nel_nido)) return false;
-  }
-  std::optional<Lame> duello;
-  int in_duello = 0, ritmo = -1, resta = 0;
-  if (versione >= 4) {
-    if (!(f >> in_duello)) return false;
-    if (in_duello) {
-      if (const auto b = c->mosse_nettuno(); nel_nido || fuga || in_duello < 0 || in_duello > 2 ||
-                                             !(in_duello == 2 ? contiene(b, BOB_VINTO) : c->duello()) || !(f >> ritmo >> resta >> quante) ||
-                                             ritmo < 0 || ritmo > 2 || resta < 0 || resta > 70 || quante > 18)
-        return false;
-      std::vector<int> m(quante);
-      for (int& k : m)
-        if (!(f >> k)) return false;
-      if (!duello.emplace(seme, in_duello == 1).ripeti(m)) return false;
-    }
-  }
-  std::optional<Incendio> fuoco;
-  int in_fuoco = 0;
-  std::array<int, 4> come{};  // quaderno, tempo reale, iniziato, passi al fine turno
-  if (versione >= 5) {
-    if (!(f >> in_fuoco)) return false;
-    if (in_fuoco) {
-      if (nel_nido || fuga || duello || in_fuoco > 4) return false;
-      const Rogo* a = in_fuoco > 1 && versione > 10 ? c->rogo() : nullptr;
-      const auto g = c->gesti();
-      if (in_fuoco == 1 ? !c->incendio() : !a || a->sala != in_fuoco - 2 || std::find(g.begin(), g.end(), ROGO_SPENTO) == g.end())
-        return false;
-      for (int& k : come)
-        if (!(f >> k) || k < 0 || k > Incendio::TURNO) return false;
-      if (!(f >> tempo >> quante) || tempo < 0 || tempo > 1000000 || quante > 100000) return false;
-      std::vector<Ordine> o(quante);
-      for (Ordine& k : o)
-        if (!(f >> k.tempo >> k.tipo >> k.a >> k.b)) return false;
-      if (a)
-        fuoco.emplace((seme + 37u * static_cast<std::uint32_t>(a->giorno) +
-                       static_cast<std::uint32_t>(sale()[static_cast<std::size_t>(a->sala)].luogo)) %
-                          1000000u,
-                      a->livello, a->sala + 1, a->isolata);
-      else fuoco.emplace(seme, come[0] ? 4 : 2);
-      if (!fuoco->ripeti(o, tempo)) return false;
-    }
-  }
-  std::optional<Volo> volo;
-  int in_volo = 0, cloche = 0, voto = 0;
-  if (versione >= 6) {
-    if (!(f >> in_volo)) return false;
-    if (in_volo) {
-      if (nel_nido || fuga || duello || fuoco || !c->volo() || !(f >> cloche >> voto >> quante) || voto < 0 || voto > 3 || quante > 1000)
-        return false;
-      std::vector<int> v(quante);
-      for (int& k : v)
-        if (!(f >> k)) return false;
-      if (!volo.emplace(a_.terra(), seme, c->stato().atto()).ripeti(v) || volo->stato().esito) return false;
-    }
-  }
-  std::vector<int> ordini;
-  int in_fronte = 0, a_tempo = 0;
-  if (versione >= 7) {
-    if (!(f >> in_fronte)) return false;
-    if (in_fronte) {
-      if (nel_nido || fuga || duello || fuoco || volo || !c->convoglio() || !(f >> a_tempo >> quante) || quante > Fronte::TURNI)
-        return false;
-      ordini.resize(quante);
-      for (int& o : ordini)
-        if (!(f >> o)) return false;
-    }
-  }
-  std::vector<int> passi_corsa;
-  int in_corsa = 0;
-  if (versione >= 8) {
-    if (!(f >> in_corsa)) return false;
-    if (in_corsa) {
-      if (nel_nido || fuga || duello || fuoco || volo || in_fronte || !c->soccorso() || !(f >> a_tempo >> quante) ||
-          quante > static_cast<std::size_t>(Soccorso::PASSI))
-        return false;
-      passi_corsa.resize(quante);
-      for (int& o : passi_corsa)
-        if (!(f >> o)) return false;
-    }
+  Schermata::Ripresa riprendi;
+  for (const auto& s : schermate_) {
+    Schermata::Ripresa sua;
+    if (!s->leggi(f, versione, *c, sua) || (sua && riprendi)) return false;  // se ne tiene aperta una sola
+    if (sua) riprendi = std::move(sua);
   }
   // chi ricarica la stessa pellicola torna indietro, non la abbandona
   const auto& qui = c_.stato().registro;
   const auto uguali = std::min(qui.size(), r.size());
   const bool stessa = seme == c_.stato().seme && episodi == c_.episodi() &&
                       std::equal(r.begin(), r.begin() + static_cast<std::ptrdiff_t>(uguali), qui.begin());
-  std::swap(c_, *c);
-  std::optional<Soccorso> soccorso;
-  if (in_corsa) {
-    soccorso.emplace(chiamata());
-    if (!soccorso->ripeti(passi_corsa) || soccorso->stato().esito) {
-      std::swap(c_, *c);
-      return false;
-    }
-  }
-  std::optional<Fronte> fronte;
-  if (in_fronte) {
-    fronte.emplace(battaglia());
-    if (!fronte->ripeti(ordini) || fronte->stato().esito) {
-      std::swap(c_, *c);
-      return false;
-    }
-  }
-  std::optional<Discesa> nido;
-  if (nel_nido) {
-    nido.emplace(spedizione());
-    if (!nido->ripeti(mosse, tempo) || nido->stato().esito) {
-      std::swap(c_, *c);
-      return false;
-    }
-  }
   if (!stessa) {
-    std::swap(c_, *c);
     archivia();
-    std::swap(c_, *c);
     auto_mio_ = false;
   }
+  std::swap(c_, *c);
   for (const auto& s : schermate_) s->chiudi();
-  libera_ = false;
-  nido_ = std::move(nido);
-  ospedale_->riprendi(std::move(fuga));
-  duello_ = std::move(duello);
-  ultimo_.reset();
-  ritmo_ = ritmo;
-  resta_ = resta;
-  rivale_ = in_duello == 2 ? 2 : 3;
-  fine_ = 0;
-  if (duello_) {
-    arena_.riparti(in_duello == 2 ? Rivale::billy : Rivale::ice, in_duello == 2);
-    arena_.passo(*duello_, azione_, false);
-  }
-  if (fronte) {
-    schiera(a_tempo);
-    fronte_ = std::move(fronte);
-    campo_.riparti(fronte_->stato());
-  }
-  if (soccorso) {
-    parti_ritorno(a_tempo);
-    soccorso_ = std::move(soccorso);
-    pista_.riparti(*soccorso_);
-  }
-  if (volo) {
-    quota_ = 1;
-    ora_volo_ = Valle::giorno;
-    decolla(seme, c_.stato().atto());
-    volo_ = std::move(volo);
-    cloche_ = cloche;
-    const int q = volo_->stato().posto, b = volo_->stato().bersaglio;
-    aereo_.x = Valle::centro_x(q);
-    aereo_.y = Valle::centro_y(q);
-    aereo_.aria = 1;
-    aereo_prima_ = aereo_;
-    if (volo_->stato().foto) {
-      voto_foto_ = std::max(1, voto);
-      polaroid_ = valle_.scatta(*volo_, Valle::centro_x(b), Valle::centro_y(b), aereo_);
-    }
-  }
-  if (fuoco) {
-    accendi(fuoco->seme(), fuoco->focolai(), fuoco->stanza(), c_.rogo() && c_.rogo()->isolata);
-    fuoco_ = std::move(fuoco);
-    sala_ = in_fuoco - 2;
-    quaderno_ = come[0];
-    tempo_reale_ = come[1];
-    iniziato_ = come[2];
-    burst_ = come[3];
-    mira_libera_ = false;
-    scosse_viste_ = fuoco_->stato().scosse;
-    for (int i = 0; i < 40; ++i) stanza_.passo(&*fuoco_, gx_, gy_ - Incendio::BOCCA);  // il fuoco riprende corpo
-  }
-  // si riprende con calma
+  libera_ = pausa_ = false;
+  if (riprendi) riprendi();  // si riprende con calma: chi ha fretta si riapre in pausa
   tenuti_.clear();
-  carta_ = false;
-  pausa_ = nel_nido || in_duello || (fuoco_ && !fuoco_->stato().esito) || volo_ || fronte_ || soccorso_;
-  if (nido_) {
-    formicaio_.riparti();
-    formicaio_.copre(c_.stato().gallerie[c_.stato().seme % 4], c_.stato().gallerie[static_cast<std::size_t>(4 + c_.stato().seme / 4 % 2)]);
-    formicaio_.passo(*nido_);
-    passi_meta_ = static_cast<int>(strada(nido_->grotta(), nido_->stato().pos, nido_->meta()).size());
-  }
   interno_.congeda();
   viale_.ferma();
   mira_ = false;

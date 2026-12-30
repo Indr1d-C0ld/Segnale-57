@@ -46,12 +46,21 @@
 #include <set>
 #include <stdexcept>
 
+#include "app/arena.hpp"
 #include "app/avvio.hpp"
+#include "app/campo.hpp"
 #include "app/gioco.hpp"
 #include "app/ingresso.hpp"
 #include "nucleo/diario.hpp"
+#include "nucleo/discesa.hpp"
 #include "nucleo/disco.hpp"
+#include "nucleo/fronte.hpp"
+#include "nucleo/fuga.hpp"
+#include "nucleo/lame.hpp"
 #include "nucleo/pacco.hpp"
+#include "nucleo/sfida.hpp"
+#include "nucleo/soccorso.hpp"
+#include "nucleo/volo.hpp"
 
 using namespace grafica;
 

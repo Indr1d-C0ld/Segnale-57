@@ -37,9 +37,9 @@ I pacchetti stanno nella pagina delle [release](https://github.com/Indr1d-C0ld/S
 
 | Sistema | File | Come si avvia |
 |---|---|---|
-| Windows 10 (1903 o successivo) e 11, 64 bit | `segnale57-0.99.2-windows-x86_64.zip` | estrarre tutta la cartella, aprire `segnale57.exe` |
-| Debian 13 e derivate, amd64 | `segnale57_0.99.2_amd64.deb` | `sudo apt install ./segnale57_0.99.2_amd64.deb` |
-| Altri Linux recenti, x86-64 (glibc 2.38 o successiva) | `segnale57-0.99.2-linux-x86_64.tar.gz` | estrarre, avviare `./segnale57` |
+| Windows 10 (1903 o successivo) e 11, 64 bit | `segnale57-0.99.3-windows-x86_64.zip` | estrarre tutta la cartella, aprire `segnale57.exe` |
+| Debian 13 e derivate, amd64 | `segnale57_0.99.3_amd64.deb` | `sudo apt install ./segnale57_0.99.3_amd64.deb` |
+| Altri Linux recenti, x86-64 (glibc 2.38 o successiva) | `segnale57-0.99.3-linux-x86_64.tar.gz` | estrarre, avviare `./segnale57` |
 
 `SHA256SUMS.txt` contiene le impronte. Il programma per Windows non ha una firma digitale: la prima volta può comparire l'avviso di SmartScreen.
 
@@ -536,7 +536,7 @@ La campagna dell'episodio **La quarta bobina**: tre atti, cinque contatti con le
 |---|---|
 | [`engine/nucleo`](engine/nucleo) | Regole della campagna. Deterministiche: seme e scelte bastano a ricostruire la partita |
 | [`engine/grafica`](engine/grafica) | Tela indicizzata, caratteri, archivio delle risorse, interprete dei filmati MovE |
-| [`engine/app`](engine/app) | Gioco senza SDL, finestra SDL3, banco di prova, fotografie. Ogni minigioco sta dietro la stessa interfaccia, [`schermata.hpp`](engine/app/schermata.hpp); [`reparto.cpp`](engine/app/reparto.cpp) è l'esempio da seguire per aggiungerne |
+| [`engine/app`](engine/app) | Gioco senza SDL, finestra SDL3, banco di prova, fotografie. Ogni minigioco è una classe a sé, con la partita, i comandi, il disegno e la sua riga di salvataggio, dietro la stessa interfaccia, [`schermata.hpp`](engine/app/schermata.hpp). Pausa, menu, salvare e caricare sono in comune, in [`parentesi.hpp`](engine/app/parentesi.hpp). Per aggiungerne uno: [`reparto.cpp`](engine/app/reparto.cpp) è l'esempio da seguire, e la classe nuova si mette in fila in [`schermate.cpp`](engine/app/schermate.cpp) |
 | [`engine/strumenti`](engine/strumenti) | La ricetta, il simulatore di partite, l'estrattore usato durante lo sviluppo |
 | [`engine/piattaforma`](engine/piattaforma) | Icona, file per Debian e per Windows |
 | [`data`](data) | Obiettivi, guida, caratteri, ricetta |

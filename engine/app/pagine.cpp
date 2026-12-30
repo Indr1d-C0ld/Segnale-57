@@ -8,6 +8,7 @@
 #include <iterator>
 
 #include "app/gioco.hpp"
+#include "app/volo.hpp"
 #include "nucleo/utile.hpp"
 
 using namespace nucleo;
@@ -90,11 +91,8 @@ void Gioco::archivia() {
 
 Annali::Conto Gioco::raccolte() const {
   Annali::Conto q;
-  q["foto"] = static_cast<long>(album_.size());
-  for (const auto& [id, voto] : album_) q["stelle"] += voto;
   for (int i = 1; i < LUOGHI; ++i) q["passaporto"] += passaporto_.visti[u(i)] > 0;
-  for (const Ruolino& r : ruolino_) q["carri"] += r.uccise;
-  for (const Firma& f : firme_) q["firme"] += f.salvi > 0;
+  for (const auto& s : schermate_) s->raccolte(q);
   return q;
 }
 
@@ -184,7 +182,7 @@ void Gioco::passo_musica() {
                       : c_.stato().notte                                                         ? int{Annali::notte}
                       : c_.stato().visita                                                        ? int{Annali::visita}
                                                                                                  : int{Annali::scena};
-  ++annali_.tempo[u(p ? p->first.gioco : tappa_ >= 0 ? int{Annali::volo} : pagina)];
+  ++annali_.tempo[u(p ? p->first.gioco : volo_->aperta() ? int{Annali::volo} : pagina)];
   if (secondi_t_ % 7500 == 0) scrivi_annali();
   // le si sta già guardando
   if (vista_ == Vista::medaglie) {

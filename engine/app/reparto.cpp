@@ -2,13 +2,10 @@
 #include <algorithm>
 
 #include "app/reparto.hpp"
+#include "nucleo/utile.hpp"
 
 using namespace nucleo;
 using namespace grafica;
-
-namespace {
-std::string n(long v) { return std::to_string(v); }
-}  // namespace
 
 // Ogni ricovero ha i suoi turni di ronda; quello del quarto giorno resta quello di sempre
 std::uint32_t Gioco::Ospedale::seme(const Campagna& c) {
@@ -26,11 +23,6 @@ void Gioco::Ospedale::entra(bool libera) {
   g_.suoni_.push_back("suono/elbell");
 }
 
-void Gioco::Ospedale::riprendi(std::optional<Fuga> f) {
-  fuga_ = std::move(f);
-  corsia_.riparti();
-}
-
 void Gioco::Ospedale::lascia() {
   const int esito = fuga_->stato().esito;
   fuga_.reset();
@@ -39,7 +31,7 @@ void Gioco::Ospedale::lascia() {
   if (!std::exchange(g_.libera_, false)) g_.scegli(esito > 0 ? RESTA + esito : RESTA);
 }
 
-void Gioco::Ospedale::muovi(int j) {
+void Gioco::Ospedale::vai(int j) {
   const Fuga prima = *fuga_;
   if (!fuga_->muovi(j)) return;
   corsia_.mossa(prima, *fuga_);
@@ -49,13 +41,6 @@ void Gioco::Ospedale::muovi(int j) {
                       : a == Cenno::scale || a == Cenno::uscita  ? "suono/elbell"
                                                                  : "suono/click");
   if (fuga_->stato().esito) g_.scelta_ = 0;
-}
-
-void Gioco::Ospedale::salva() {
-  g_.avvisa(g_.salva() ? T("Fuga salvata", "Escape saved") : T("Salvataggio non riuscito", "Could not save"));
-}
-void Gioco::Ospedale::carica() {
-  g_.avvisa(g_.carica() ? T("Partita caricata", "Game loaded") : T("Nessuna partita valida", "No valid save"));
 }
 
 std::optional<Schermata::InCorso> Gioco::Ospedale::prova() const {
@@ -71,16 +56,23 @@ void Gioco::Ospedale::scrivi(std::ostream& f) const {
   for (const int d : fuga_->registro()) f << ' ' << d;
 }
 
-bool Gioco::Ospedale::leggi(std::istream& f, const Campagna& c, std::optional<Fuga>& fuga) {
+bool Gioco::Ospedale::leggi(std::istream& f, int versione, const Campagna& c, Ripresa& r) {
   int si = 0;
   std::size_t quante = 0;
+  if (versione < 3) return true;
   if (!(f >> si)) return false;
   if (!si) return true;
   if (!c.ricoverato() || !(f >> quante) || quante > 100000) return false;
   std::vector<int> passi(quante);
   for (int& d : passi)
     if (!(f >> d)) return false;
-  return fuga.emplace(seme(c)).ripeti(passi);
+  Fuga q(seme(c));
+  if (!q.ripeti(passi)) return false;
+  r = [this, q] {
+    fuga_ = q;
+    corsia_.riparti();
+  };
+  return true;
 }
 
 std::vector<Gioco::Voce> Gioco::Ospedale::voci() {
@@ -91,13 +83,8 @@ std::vector<Gioco::Voce> Gioco::Ospedale::voci() {
     metti(g_.libera_ ? T("Torna al gioco", "Back to the game") : T("Torna alla campagna", "Return to campaign"), [this] { lascia(); });
     return v;
   }
-  metti(T("Riprendi", "Resume"), [this] { g_.pausa_ = false; });
-  metti(T("Impostazioni", "Settings"), [this] { g_.apri_impostazioni(); });
-  if (!g_.libera_) {
-    metti(T("Salva", "Save"), [this] { salva(); });
-    metti(T("Carica", "Load"), [this] { carica(); });
-  }
-  metti("Italiano / English", [this] { g_.opzione(Impostazioni::lingua, g_.t_.italiano); });
+  v = voci_di_pausa("Fuga salvata", "Escape saved");
+  v.push_back(voce_lingua());
   metti(g_.libera_ ? T("Lascia la prova", "Leave practice") : T("Resta a letto fino alle 15", "Stay in bed until 15:00"),
         [this] { lascia(); });
   return v;
@@ -109,27 +96,16 @@ void Gioco::Ospedale::premi(Tasto k) {
       g_.pausa_ = false;
       return;
     }
-    const auto v = voci();
-    const int m = static_cast<int>(v.size());
-    g_.scelta_ = std::clamp(g_.scelta_, 0, m - 1);
-    if (k == Tasto::giu) g_.scelta_ = (g_.scelta_ + 1) % m;
-    if (k == Tasto::su) g_.scelta_ = (g_.scelta_ + m - 1) % m;
-    const int i = k == Tasto::invio                  ? g_.scelta_
-                  : k >= Tasto::n1 && k <= Tasto::n9 ? static_cast<int>(k) - static_cast<int>(Tasto::n1)
-                                                     : -1;
-    if (i >= 0 && i < m) {
-      const auto f = v[static_cast<std::size_t>(i)].fai;
-      f();
-    }
+    menu(voci(), k);
     return;
   }
   const int pos = fuga_->stato().pos;
   switch (k) {
-    case Tasto::su: muovi(pos - 3); break;
-    case Tasto::giu: muovi(pos + 3); break;
-    case Tasto::sinistra: muovi(pos - 1); break;
-    case Tasto::destra: muovi(pos + 1); break;
-    case Tasto::spazio: muovi(pos); break;
+    case Tasto::su: vai(pos - 3); break;
+    case Tasto::giu: vai(pos + 3); break;
+    case Tasto::sinistra: vai(pos - 1); break;
+    case Tasto::destra: vai(pos + 1); break;
+    case Tasto::spazio: vai(pos); break;
     case Tasto::guida:
       if (fuga_->chiedi()) g_.suoni_.push_back("suono/met");
       break;
@@ -139,7 +115,7 @@ void Gioco::Ospedale::premi(Tasto k) {
       g_.scelta_ = 0;
       break;
     case Tasto::salva:
-      if (!g_.libera_) salva();
+      if (!g_.libera_) salva("Fuga salvata", "Escape saved");
       break;
     case Tasto::carica: carica(); break;
     default: break;
@@ -152,7 +128,7 @@ void Gioco::Ospedale::clic(int px, int py) {
     const auto [x, y] = Fuga::punto(fuga_->stato().piano, j);
     const int dx = px - Corsia::X0 - x, dy = py - Corsia::Y0 - y;
     if (dx * dx + dy * dy < 45 * 45) {
-      muovi(j);
+      vai(j);
       return;
     }
   }
@@ -280,7 +256,5 @@ void Gioco::Ospedale::disegna(Tela& t, Tavolozza& p, float frazione) {
     }
     y += 56;
   }
-  g_.scelta_ = std::clamp(g_.scelta_, 0, static_cast<int>(v.size()) - 1);
-  for (int i = 0; i < static_cast<int>(v.size()); ++i)
-    g_.bottone(t, LX + 20, y + i * 36, LW - 40, 30, v[static_cast<std::size_t>(i)], i, true);
+  elenco(t, v, LX + 20, y, LW - 40, 30, 36);
 }

@@ -5,7 +5,7 @@
 #include <set>
 #include <tuple>
 
-#include "app/gioco.hpp"
+#include "app/fuoco.hpp"
 #include "nucleo/utile.hpp"
 
 using namespace nucleo;
@@ -363,7 +363,7 @@ Gioco::Voce Gioco::voce_paese(int id) {
     return {T("Entra nella stanza\t1 h", "Go inside\t1 h"),
             T("Si combatte come a casa tua, con ", "You fight it as you did at home, with ") + n(a ? a->livello : 0) +
                 T(" focolai. Se ti ritiri, la stanza è perduta.", " fires. If you retreat, the room is lost."),
-            [this] { entra_sala(); }, ROSSO};
+            [this] { fuoco_->entra_sala(); }, ROSSO};
   }
   if (id == AVVISA)
     return fai(

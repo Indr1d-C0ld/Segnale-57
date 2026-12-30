@@ -1,20 +1,18 @@
 #pragma once
-// La fuga dall'ospedale, come schermata del gioco: tiene la partita e il suo disegno, e a Gioco chiede solo quello che è di tutti
-// (testi, bottoni, suoni, la campagna). È il modello per gli altri minigiochi, che per ora stanno ancora in Gioco.
+// La fuga dall'ospedale, come schermata del gioco: le corsie, le ronde, il kit da portare fuori. La notte libera non tocca la campagna.
 #include <istream>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "app/corsia.hpp"
-#include "app/gioco.hpp"
+#include "app/parentesi.hpp"
+#include "nucleo/fuga.hpp"
 
-class Gioco::Ospedale final : public Schermata {
+class Gioco::Ospedale final : public Parentesi {
  public:
-  explicit Ospedale(Gioco& g) : g_(g), corsia_(g.a_) {}
+  explicit Ospedale(Gioco& g) : Parentesi(g), corsia_(g.a_) {}
   void entra(bool libera);
-  void riprendi(std::optional<nucleo::Fuga> f);                                                      // da un salvataggio
-  static bool leggi(std::istream& f, const nucleo::Campagna& c, std::optional<nucleo::Fuga>& fuga);  // falso se la riga non sta in piedi
   const nucleo::Fuga* fuga() const { return fuga_ ? &*fuga_ : nullptr; }
 
   bool aperta() const override { return fuga_.has_value(); }
@@ -30,18 +28,15 @@ class Gioco::Ospedale final : public Schermata {
   void chiudi() override { fuga_.reset(); }
   std::optional<InCorso> prova() const override;
   void scrivi(std::ostream& f) const override;
+  bool leggi(std::istream& f, int versione, const nucleo::Campagna& c, Ripresa& r) override;
 
  private:
   static std::uint32_t seme(const nucleo::Campagna& c);
   void lascia();
-  void muovi(int j);
-  void salva();
-  void carica();
+  void vai(int j);
   std::vector<Voce> voci();
   std::string avviso() const;
-  const char* T(const char* it, const char* en) const { return g_.T(it, en); }
 
-  Gioco& g_;
   Corsia corsia_;
   std::optional<nucleo::Fuga> fuga_;
 };

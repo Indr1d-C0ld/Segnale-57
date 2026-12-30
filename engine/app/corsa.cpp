@@ -1,9 +1,9 @@
-// La sfida con Ice vista da Gioco: partenza, sterzo, radio, telemetria, ritorno alla campagna. La serie libera non tocca la campagna.
+// Il rettilineo contro Ice: partenza, sterzo, radio, telemetria, ritorno alla campagna.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
-#include "app/gioco.hpp"
+#include "app/corsa.hpp"
 #include "nucleo/utile.hpp"
 
 using namespace nucleo;
@@ -19,51 +19,51 @@ constexpr int AVVIO = 45;                    // tre battiti prima di partire
 constexpr int MX = 208, MW = 544, MY = 398;  // la scala della posizione
 }  // namespace
 
-std::vector<int> Gioco::passate() const {
-  if (libera_) return serie_;
+std::vector<int> Gioco::Rettilineo::passate() const {
+  if (g_.libera_) return serie_;
   std::vector<int> v;
-  for (const Duello& d : c_.stato().duelli) v.push_back(d.esito - HAI_CEDUTO + 2);
+  for (const Duello& d : g_.c_.stato().duelli) v.push_back(d.esito - HAI_CEDUTO + 2);
   return v;
 }
 
-void Gioco::entra_sfida(bool libera, int giro) {
-  if (!libera && !c_.viaggio()) return;
+void Gioco::Rettilineo::entra(bool libera, int giro) {
+  if (!libera && !g_.c_.viaggio()) return;
   if (libera && giro == 0) {
     serie_.clear();
-    ++libere_;
+    ++g_.libere_;
   }
-  libera_ = libera;
-  sfida_.emplace(libera ? (c_.stato().seme * 1664525u + static_cast<std::uint32_t>(libere_) * 977u) % 1000000u : c_.stato().seme,
-                 libera ? giro : std::min(Sfida::SFIDE - 1, static_cast<int>(c_.stato().duelli.size())));
+  g_.libera_ = libera;
+  sfida_.emplace(libera ? (g_.c_.stato().seme * 1664525u + static_cast<std::uint32_t>(g_.libere_) * 977u) % 1000000u : g_.c_.stato().seme,
+                 libera ? giro : std::min(Sfida::SFIDE - 1, static_cast<int>(g_.c_.stato().duelli.size())));
   strada_.riparti(*sfida_);
-  tenuti_.clear();
+  g_.tenuti_.clear();
   conto_ = -1;
   colpo_ = sterzo_ = 0;
   freno_ = false;
-  pausa_ = false;
-  scelta_ = 0;
-  vista_ = Vista::scena;
-  suoni_.push_back("suono/elbell");
+  g_.pausa_ = false;
+  g_.scelta_ = 0;
+  g_.vista_ = Vista::scena;
+  g_.suoni_.push_back("suono/elbell");
 }
 
-void Gioco::lascia_sfida() {
+void Gioco::Rettilineo::lascia() {
   const int esito = sfida_->stato().esito;
   sfida_.reset();
-  tenuti_.clear();
-  pausa_ = false;
-  scelta_ = 0;
-  if (!std::exchange(libera_, false) && esito) scegli(ICE_STERZA + esito - 1);
+  g_.tenuti_.clear();
+  g_.pausa_ = false;
+  g_.scelta_ = 0;
+  if (!std::exchange(g_.libera_, false) && esito) g_.scegli(ICE_STERZA + esito - 1);
 }
 
-void Gioco::parti_sfida() {
+void Gioco::Rettilineo::parti() {
   conto_ = AVVIO;
-  tenuti_.clear();
+  g_.tenuti_.clear();
   colpo_ = 0;
-  suoni_.push_back("suono/tick");
+  g_.suoni_.push_back("suono/tick");
 }
 
 // Ice si ricorda com'è andata le altre volte
-std::string Gioco::voce_ice() const {
+std::string Gioco::Rettilineo::voce_ice() const {
   const auto p = passate();
   const auto vinte = std::count(p.begin(), p.end(), 1);
   const Corsa& s = sfida_->stato();
@@ -77,7 +77,7 @@ std::string Gioco::voce_ice() const {
         {{"«Hai le mani sudate, Doc? Io no.»", "“Sweaty palms, Doc? Not me.”"},
          {"«Quel camion lo pagano a rate, vero?»", "“Still paying off that truck, right?”"},
          {"«Eddie, alza la musica.»", "“Eddie, turn the music up.”"}}};
-    return V[static_cast<std::size_t>(s.giro % 3)][t_.italiano ? 0 : 1];
+    return V[static_cast<std::size_t>(s.giro % 3)][g_.t_.italiano ? 0 : 1];
   }
   if (conto_ == 0 && q >= .62)
     return sfida_->in_fascia() ? T("«Ehi. Ehi! Quello non si sposta!»", "“Hey. Hey! He’s not moving over!”")
@@ -96,57 +96,44 @@ std::string Gioco::voce_ice() const {
   return T("«Eddie ha rifatto quella fiancata in una notte. Me la paghi, Doc.»", "“Eddie rebuilt that fender overnight. You owe me, Doc.”");
 }
 
-std::vector<Gioco::Voce> Gioco::voci_sfida() {
+std::vector<Gioco::Voce> Gioco::Rettilineo::voci() {
   std::vector<Voce> v;
   const auto metti = [&](std::string s, std::function<void()> f) { v.push_back({std::move(s), "", std::move(f), CREMA}); };
   const Corsa& s = sfida_->stato();
   if (s.esito) {
-    if (!libera_) {
-      metti(s.esito == 3 ? T("Apri gli occhi", "Open your eyes") : T("Torna alla campagna", "Return to campaign"),
-            [this] { lascia_sfida(); });
+    if (!g_.libera_) {
+      metti(s.esito == 3 ? T("Apri gli occhi", "Open your eyes") : T("Torna alla campagna", "Return to campaign"), [this] { lascia(); });
       return v;
     }
     if (s.esito == 1 && s.giro + 1 < Sfida::SFIDE)
-      metti(T("Sfida successiva", "Next duel"), [this] { entra_sfida(true, sfida_->stato().giro + 1); });
-    else if (s.esito == 1) metti(T("Nuova serie", "New series"), [this] { entra_sfida(true, 0); });
-    else metti(T("Riprova", "Retry"), [this] { entra_sfida(true, std::max(0, sfida_->stato().giro)); });
-    metti(T("Torna al gioco", "Back to the game"), [this] { lascia_sfida(); });
+      metti(T("Sfida successiva", "Next duel"), [this] { entra(true, sfida_->stato().giro + 1); });
+    else if (s.esito == 1) metti(T("Nuova serie", "New series"), [this] { entra(true, 0); });
+    else metti(T("Riprova", "Retry"), [this] { entra(true, std::max(0, sfida_->stato().giro)); });
+    metti(T("Torna al gioco", "Back to the game"), [this] { lascia(); });
     return v;
   }
   if (conto_ < 0) {
-    metti(T("Accetta: {Invio} o {Spazio}", "Accept: {Enter} or {Space}"), [this] { parti_sfida(); });
-    metti(T("Non oggi", "Not today"), [this] { lascia_sfida(); });
+    metti(T("Accetta: {Invio} o {Spazio}", "Accept: {Enter} or {Space}"), [this] { parti(); });
+    metti(T("Non oggi", "Not today"), [this] { lascia(); });
     return v;
   }
-  metti(T("Riprendi", "Resume"), [this] { pausa_ = false; });
-  metti(T("Impostazioni", "Settings"), [this] { apri_impostazioni(); });
-  metti("Italiano / English", [this] { opzione(Impostazioni::lingua, t_.italiano); });
+  v = voci_di_pausa();
+  v.push_back(voce_lingua());
   return v;
 }
 
-void Gioco::premi_sfida(Tasto k) {
+void Gioco::Rettilineo::premi(Tasto k) {
   const bool finita = sfida_->stato().dopo >= Sfida::CODA - 2;
-  if (pausa_ || conto_ < 0 || finita) {
-    if (pausa_ && (k == Tasto::esc || k == Tasto::pausa)) {
-      pausa_ = false;
+  if (g_.pausa_ || conto_ < 0 || finita) {
+    if (g_.pausa_ && (k == Tasto::esc || k == Tasto::pausa)) {
+      g_.pausa_ = false;
       return;
     }
     if (conto_ < 0 && k == Tasto::esc) {
-      lascia_sfida();
+      lascia();
       return;
     }
-    const auto v = voci_sfida();
-    const int m = static_cast<int>(v.size());
-    scelta_ = std::clamp(scelta_, 0, m - 1);
-    if (k == Tasto::giu) scelta_ = (scelta_ + 1) % m;
-    if (k == Tasto::su) scelta_ = (scelta_ + m - 1) % m;
-    const int i = k == Tasto::invio || (k == Tasto::spazio && conto_ < 0) ? scelta_
-                  : k >= Tasto::n1 && k <= Tasto::n9                      ? static_cast<int>(k) - static_cast<int>(Tasto::n1)
-                                                                          : -1;
-    if (i >= 0 && i < m) {
-      const auto f = v[static_cast<std::size_t>(i)].fai;
-      f();
-    }
+    menu(voci(), k == Tasto::spazio && conto_ < 0 ? Tasto::invio : k);
     return;
   }
   switch (k) {
@@ -158,9 +145,9 @@ void Gioco::premi_sfida(Tasto k) {
     case Tasto::esc:
     case Tasto::pausa:
       if (!sfida_->stato().esito) {
-        pausa_ = true;
-        scelta_ = 0;
-        tenuti_.clear();
+        g_.pausa_ = true;
+        g_.scelta_ = 0;
+        g_.tenuti_.clear();
         sterzo_ = 0;
       }
       break;
@@ -168,27 +155,32 @@ void Gioco::premi_sfida(Tasto k) {
   }
 }
 
-void Gioco::rilascia() {
+void Gioco::Rettilineo::sospendi(bool ferma) {
   sterzo_ = 0;
-  segue_ = false;
+  if (!ferma || conto_ < 0 || sfida_->stato().esito) return;
+  g_.pausa_ = true;
+  g_.scelta_ = 0;
 }
 
-int Gioco::giri_motore() const {
-  if (foglio_ != Foglio::nessuno) return 0;
-  if (!tragitto_.via.empty() && vista_ == Vista::mappa) return 52 + std::min(26, tragitto_.passo * 2);
-  if (!sfida_ || pausa_ || conto_ < 0 || sfida_->stato().esito) return 0;
+std::optional<Schermata::InCorso> Gioco::Rettilineo::prova() const {
+  const auto& s = sfida_->stato();
+  return voto(Annali::sfida, s.esito == 1, 100. * sfida_->telemetria().in_fascia / std::max(1, s.tempo), g_.libera_, &*sfida_, s.esito);
+}
+
+int Gioco::Rettilineo::motore() const {
+  if (g_.pausa_ || conto_ < 0 || sfida_->stato().esito) return 0;
   const double q = static_cast<double>(sfida_->stato().tempo) / sfida_->stato().limite;
   return static_cast<int>(47 + q * 41 + std::fmod(q * 3, 1) * 14 + std::sin(sfida_->stato().tempo * .52) * 1.3);
 }
 
-void Gioco::passo_sfida() {
-  if (pausa_ || conto_ < 0 || sfida_->stato().dopo >= Sfida::CODA - 2) return;
+void Gioco::Rettilineo::passo() {
+  if (g_.pausa_ || conto_ < 0 || sfida_->stato().dopo >= Sfida::CODA - 2) return;
   if (conto_ > 0) {
-    if (--conto_ % 15 == 0) suoni_.push_back(conto_ ? "suono/tick" : "suono/skid");
+    if (--conto_ % 15 == 0) g_.suoni_.push_back(conto_ ? "suono/tick" : "suono/skid");
     return;
   }
   int d = sterzo_;
-  if (!tenuti_.empty()) d = tenuti_.back() == 1 ? 1 : tenuti_.back() == 3 ? -1 : d;
+  if (!g_.tenuti_.empty()) d = g_.tenuti_.back() == 1 ? 1 : g_.tenuti_.back() == 3 ? -1 : d;
   if (!d) d = colpo_;
   colpo_ = 0;
   const int prima = sfida_->stato().esito;
@@ -196,32 +188,32 @@ void Gioco::passo_sfida() {
   strada_.passo(*sfida_);
   const Corsa& s = sfida_->stato();
   if (!prima && s.esito) {
-    suoni_.push_back(s.esito == 3 ? "suono/carcrash" : "suono/skid");
-    tenuti_.clear();
+    g_.suoni_.push_back(s.esito == 3 ? "suono/carcrash" : "suono/skid");
+    g_.tenuti_.clear();
     sterzo_ = 0;
-    scelta_ = 0;
-    if (libera_) serie_.push_back(s.esito);
+    g_.scelta_ = 0;
+    if (g_.libera_) serie_.push_back(s.esito);
   }
 }
 
-void Gioco::disegna_sfida(Tela& t, Tavolozza& p, float frazione) {
+void Gioco::Rettilineo::disegna(Tela& t, Tavolozza& p, float frazione) {
   const Corsa& s = sfida_->stato();
-  const bool tempesta = !libera_ && c_.stato().turno().tempesta, finita = s.dopo >= Sfida::CODA - 2;
-  strada_.disegna(t, *sfida_, pausa_ || conto_ != 0 ? 1 : frazione, tempesta);
+  const bool tempesta = !g_.libera_ && g_.c_.stato().turno().tempesta, finita = s.dopo >= Sfida::CODA - 2;
+  strada_.disegna(t, *sfida_, g_.pausa_ || conto_ != 0 ? 1 : frazione, tempesta);
   strada_.colori(p, *sfida_, tempesta);
   // in alto
   t.rettangolo(0, 0, LARGO, 28, NOTTE);
   t.rettangolo(0, 28, LARGO, 1, AMBRA);
-  int x = medio_.scrivi(t, 12, 6, T("Polvere e cromo", "Dust and Chrome"), AMBRA) + 20;
-  x = medio_.scrivi(t, x, 6, T("Sfida ", "Duel ") + n(s.giro + 1) + "/" + n(Sfida::SFIDE), CREMA) + 20;
+  int x = g_.medio_.scrivi(t, 12, 6, T("Polvere e cromo", "Dust and Chrome"), AMBRA) + 20;
+  x = g_.medio_.scrivi(t, x, 6, T("Sfida ", "Duel ") + n(s.giro + 1) + "/" + n(Sfida::SFIDE), CREMA) + 20;
   const auto passati = passate();
   for (int i = 0; i < static_cast<int>(passati.size()) && i < 24; ++i)
     t.rettangolo(x + i * 12, 9, 9, 11,
                  passati[static_cast<std::size_t>(i)] == 1   ? VERDE
                  : passati[static_cast<std::size_t>(i)] == 2 ? AMBRA
                                                              : ROSSO);
-  if (libera_) medio_.a_destra(t, LARGO - 12, 6, T("Serie libera", "Free series"), SPENTO);
-  else if (const auto v = c_.viaggio()) medio_.a_destra(t, LARGO - 12, 6, luogo(v->da) + " → " + luogo(v->a), SPENTO);
+  if (g_.libera_) g_.medio_.a_destra(t, LARGO - 12, 6, T("Serie libera", "Free series"), SPENTO);
+  else if (const auto v = g_.c_.viaggio()) g_.medio_.a_destra(t, LARGO - 12, 6, g_.luogo(v->da) + " → " + g_.luogo(v->a), SPENTO);
 
   // la scala: dove sei, dove devi essere, da che parte tira il vento
   const auto [lo, hi] = sfida_->fascia();
@@ -247,75 +239,74 @@ void Gioco::disegna_sfida(Tela& t, Tavolozza& p, float frazione) {
     const std::string stato = dentro      ? T("IN LINEA", "IN LINE")
                               : s.x <= lo ? T("STERZA A DESTRA →", "STEER RIGHT →")
                                           : T("← STERZA A SINISTRA", "← STEER LEFT");
-    const int sw = medio_.misura(stato) + 16;
+    const int sw = g_.medio_.misura(stato) + 16;
     t.rettangolo(480 - sw / 2, MY - 40, sw, 20, NOTTE);
-    medio_.al_centro(t, 480, MY - 38, stato, dentro ? VERDE : ROSSO);
+    g_.medio_.al_centro(t, 480, MY - 38, stato, dentro ? VERDE : ROSSO);
     const auto tasto = [&](int bx, int w2, std::string nome, bool vivo, Colore c, std::function<void()> f) {
-      bottone(t, bx, MY - 4, w2, 30, {std::move(nome), "", std::move(f), vivo ? c : static_cast<Colore>(BORDO)}, -1, false);
+      g_.bottone(t, bx, MY - 4, w2, 30, {std::move(nome), "", std::move(f), vivo ? c : static_cast<Colore>(BORDO)}, -1, false);
     };
     tasto(146, 52, "  ←", true, sterzo_ < 0 ? AMBRA : CREMA, [this] { sterzo_ = colpo_ = -1; });
     tasto(762, 52, "  →", true, sterzo_ > 0 ? AMBRA : CREMA, [this] { sterzo_ = colpo_ = 1; });
-    tasto(824, 124, T("{Spazio} Frena", "{Space} Brake"), sfida_->puo_frenare(), ROSSO, [this] { premi_sfida(Tasto::spazio); });
+    tasto(824, 124, T("{Spazio} Frena", "{Space} Brake"), sfida_->puo_frenare(), ROSSO, [this] { premi(Tasto::spazio); });
     if (conto_ >= 0) {
       t.rettangolo(12, MY - 4, 124, 30, NOTTE);
       t.cornice(12, MY - 4, 124, 30, BORDO);
-      medio_.al_centro(t, 74, MY + 3, decimi((s.limite - s.tempo) / 25.) + " s", s.limite - s.tempo < 75 ? ROSSO : AMBRA);
+      g_.medio_.al_centro(t, 74, MY + 3, decimi((s.limite - s.tempo) / 25.) + " s", s.limite - s.tempo < 75 ? ROSSO : AMBRA);
     }
   }
   // l'autoradio, nel cruscotto
   t.rettangolo(512, 446, 436, 84, BUIO);
   t.cornice(512, 446, 436, 84, BORDO);
-  piccolo_.scrivi(t, 522, 450, "KBUG 57", conto_ > 0 || s.tempo / 12 % 2 ? AMBRA : SPENTO);
+  g_.piccolo_.scrivi(t, 522, 450, "KBUG 57", conto_ > 0 || s.tempo / 12 % 2 ? AMBRA : SPENTO);
   for (int k = 0; k < 30; ++k) {
     const int h = 2 + (s.tempo * 7 + k * k * 3 + k * 11) % 10;
     t.rettangolo(600 + k * 11, 462 - h, 7, h, k < 20 ? VERDE : AMBRA);
   }
-  medio_.paragrafo(t, 522, 470, 418, voce_ice(), ACQUA, 3);
+  g_.medio_.paragrafo(t, 522, 470, 418, voce_ice(), ACQUA, 3);
   if (conto_ > 0) {
     const std::string q = n((conto_ + 14) / 15);
     t.rettangolo(448, 226, 64, 48, NOTTE);
     t.cornice(448, 226, 64, 48, AMBRA);
-    grande_.al_centro(t, 480, 238, q, BIANCO);
+    g_.grande_.al_centro(t, 480, 238, q, BIANCO);
   }
-  if (!pausa_ && conto_ >= 0 && !finita) return;
+  if (!g_.pausa_ && conto_ >= 0 && !finita) return;
 
-  zone_.clear();
-  const auto v = voci_sfida();
-  const int W = 620, X = (LARGO - W) / 2, H = (finita ? 252 : pausa_ ? 84 : 136) + static_cast<int>(v.size()) * 36, Y = 40;
+  g_.zone_.clear();
+  const auto v = voci();
+  const int W = 620, X = (LARGO - W) / 2, H = (finita ? 252 : g_.pausa_ ? 84 : 136) + static_cast<int>(v.size()) * 36, Y = 40;
   t.rettangolo(X, Y, W, H, NOTTE);
   t.cornice(X, Y, W, H, AMBRA);
   if (!finita) {
-    grande_.scrivi(t, X + 20, Y + 12, pausa_ ? T("Pausa", "Paused") : T("La sfida di Ice", "Ice’s challenge"), AMBRA);
+    g_.grande_.scrivi(t, X + 20, Y + 12, g_.pausa_ ? T("Pausa", "Paused") : T("La sfida di Ice", "Ice’s challenge"), AMBRA);
     int y = Y + 44;
-    if (pausa_)
-      y = medio_.paragrafo(t, X + 20, y, W - 40, T("{Frecce} sterzano, {Spazio} frena.", "{Arrows} steer, {Space} brakes."), CREMA) + 6;
+    if (g_.pausa_)
+      y = g_.medio_.paragrafo(t, X + 20, y, W - 40, T("{Frecce} sterzano, {Spazio} frena.", "{Arrows} steer, {Space} brakes."), CREMA) + 6;
     else
-      y = medio_.paragrafo(t, X + 20, y, W - 40,
-                           T("Quando le auto si incontrano devi essere nella fascia verde: allora sterza lui. Fuori dalla fascia è uno "
-                             "schianto. Il vento spinge e l’auto scivola: piccoli tocchi, in anticipo. Puoi frenare finché Ice è lontano.",
-                             "When the cars meet you must be in the green band: then he swerves. Outside it, you crash. The wind pushes "
-                             "and the truck slides: tap early and lightly. You can brake while Ice is still far."),
-                           CREMA) +
+      y = g_.medio_.paragrafo(
+              t, X + 20, y, W - 40,
+              T("Quando le auto si incontrano devi essere nella fascia verde: allora sterza lui. Fuori dalla fascia è uno "
+                "schianto. Il vento spinge e l’auto scivola: piccoli tocchi, in anticipo. Puoi frenare finché Ice è lontano.",
+                "When the cars meet you must be in the green band: then he swerves. Outside it, you crash. The wind pushes "
+                "and the truck slides: tap early and lightly. You can brake while Ice is still far."),
+              CREMA) +
           6;
-    scelta_ = std::clamp(scelta_, 0, static_cast<int>(v.size()) - 1);
-    for (int i = 0; i < static_cast<int>(v.size()); ++i)
-      bottone(t, X + 20, y + i * 36, W - 40, 30, v[static_cast<std::size_t>(i)], i, true);
+    elenco(t, v, X + 20, y, W - 40, 30, 36);
     return;
   }
   const Telemetria& q = sfida_->telemetria();
-  grande_.scrivi(t, X + 20, Y + 12,
-                 s.esito == 1   ? T("Ice ha sterzato", "Ice swerved")
-                 : s.esito == 2 ? T("Hai ceduto", "You yielded")
-                                : T("Impatto", "Collision"),
-                 s.esito == 1   ? VERDE
-                 : s.esito == 2 ? AMBRA
-                                : ROSSO);
-  medio_.paragrafo(t, X + 20, Y + 40, W - 40,
-                   s.esito == 3
-                       ? std::string(T("Un lampo bianco. Poi una voce fra le sirene. «Avvisate Judy. Sta arrivando un altro paziente.»",
-                                       "A white flash. Then a voice through the sirens. “Tell Judy we have another patient coming in.”"))
-                       : this->x(s.esito == 1 ? "sfida.sterza" : "sfida.frena"),
-                   CREMA, 4);
+  g_.grande_.scrivi(t, X + 20, Y + 12,
+                    s.esito == 1   ? T("Ice ha sterzato", "Ice swerved")
+                    : s.esito == 2 ? T("Hai ceduto", "You yielded")
+                                   : T("Impatto", "Collision"),
+                    s.esito == 1   ? VERDE
+                    : s.esito == 2 ? AMBRA
+                                   : ROSSO);
+  g_.medio_.paragrafo(t, X + 20, Y + 40, W - 40,
+                      s.esito == 3
+                          ? std::string(T("Un lampo bianco. Poi una voce fra le sirene. «Avvisate Judy. Sta arrivando un altro paziente.»",
+                                          "A white flash. Then a voice through the sirens. “Tell Judy we have another patient coming in.”"))
+                          : this->x(s.esito == 1 ? "sfida.sterza" : "sfida.frena"),
+                      CREMA, 4);
   // il tracciato: il tempo va da sinistra a destra, la fascia verde è quella giusta
   const int TRX = X + 20, TRY = Y + 114, TRW = W - 40, TRH = 70;
   t.rettangolo(TRX, TRY, TRW, TRH, BUIO);
@@ -341,10 +332,8 @@ void Gioco::disegna_sfida(Tela& t, Tavolozza& p, float frazione) {
         s.esito == 2 ? "—" : (sfida_->margine() < 0 ? "−" : "") + decimi(std::abs(sfida_->margine()))}}};
   for (std::size_t i = 0; i < 4; ++i) {
     const int cx = TRX + static_cast<int>(i % 2) * 300, cy = TRY + TRH + 10 + static_cast<int>(i / 2) * 20;
-    medio_.scrivi(t, cx, cy, dati[i].first, SPENTO);
-    medio_.a_destra(t, cx + 270, cy, dati[i].second, CREMA);
+    g_.medio_.scrivi(t, cx, cy, dati[i].first, SPENTO);
+    g_.medio_.a_destra(t, cx + 270, cy, dati[i].second, CREMA);
   }
-  scelta_ = std::clamp(scelta_, 0, static_cast<int>(v.size()) - 1);
-  for (int i = 0; i < static_cast<int>(v.size()); ++i)
-    bottone(t, TRX, TRY + TRH + 58 + i * 36, TRW, 30, v[static_cast<std::size_t>(i)], i, true);
+  elenco(t, v, TRX, TRY + TRH + 58, TRW, 30, 36);
 }
